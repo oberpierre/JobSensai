@@ -48,6 +48,7 @@ ruff_test(
         "//scraper:silver_worker_mapped_test",
         "//scraper:silver_worker_detail_request_test",
         "//scraper:ingest_events_test",
+        "//scraper:paged_board_ingest_test",
         "//scraper:backfill_silver",
         "//scraper:backfill_silver_test",
         "//scraper:backfill_silver_lib",

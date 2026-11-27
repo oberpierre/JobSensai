@@ -229,6 +229,19 @@ py_test(
 )
 
 py_test(
+    name = "paged_board_ingest_test",
+    srcs = ["paged_board_ingest_test.py"],
+    data = ["fixtures/eightfold_responses.json"],
+    imports = ["."],
+    deps = [
+        ":scraper_lib",
+        ":silver_worker_lib",
+        ":worker_lib",
+    ],
+    python_version = "PY3",
+)
+
+py_test(
     name = "ingest_events_test",
     srcs = ["ingest_events_test.py"],
     imports = ["."],
