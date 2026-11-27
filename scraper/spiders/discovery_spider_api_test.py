@@ -1,6 +1,7 @@
 import json
 import logging
 import unittest
+import uuid
 from datetime import datetime
 from unittest.mock import MagicMock, patch
 
@@ -79,7 +80,8 @@ class TestParseApiBasics(ParseApiTestCase):
             {
                 "references": lambda self, doc, url: [
                     PostingRef(url="https://x.example/1", document=None)
-                ]
+                ],
+                "next_page_url": lambda self, doc, url: None,
             },
         )()
 
@@ -412,6 +414,153 @@ class TestParseApiContentUrl(ParseApiTestCase):
         messages = " ".join(r.getMessage() for r in logs.records)
         self.assertIn("x.example/2", messages)
         self.assertIn("x.example/3", messages)
+
+
+_PAGED_INDEX_DOCUMENT = {
+    "version": 1,
+    "type": "index",
+    "domains": ["api.example.com"],
+    "jmespath": {"postings": "jobs[]", "posting_url": "url"},
+    "pagination": {
+        "param": "start",
+        "offset": "to_number(request_param('start')) || `0`",
+        "step": "length(jobs)",
+    },
+}
+
+
+_BOARD_ID = uuid.UUID("12345678-1234-5678-1234-567812345678")
+
+
+def _posting(number):
+    return {"url": f"https://x.example/{number}", "office": "a"}
+
+
+class TestParseApiPagination(ParseApiTestCase):
+    """An API board is read page after page until a page brings nothing new."""
+
+    def setUp(self):
+        super().setUp()
+        self.mapping = MappedIndex(_PAGED_INDEX_DOCUMENT)
+
+    def _page(self, numbers, *, start, board="https://api.example.com/jobs"):
+        url = f"https://api.example.com/jobs?start={start}"
+        return _api_response(
+            url,
+            _json_body({"jobs": [_posting(n) for n in numbers]}),
+            meta={"stored_url": board, "start_url_id": _BOARD_ID},
+        )
+
+    @staticmethod
+    def _requests(results):
+        return [r for r in results if isinstance(r, Request)]
+
+    def test_board_pages_until_a_page_brings_nothing_new(self):
+        first = list(self.spider.parse_api(self._page([1, 2], start=0)))
+        second = list(self.spider.parse_api(self._page([2, 3], start=2)))
+        third = list(self.spider.parse_api(self._page([1, 3], start=4)))
+
+        self.assertEqual(
+            [r.url for r in self._requests(first)],
+            ["https://api.example.com/jobs?start=2"],
+        )
+        self.assertEqual(
+            [r.url for r in self._requests(second)],
+            ["https://api.example.com/jobs?start=4"],
+        )
+        self.assertEqual(self._requests(third), [])
+
+    def test_next_page_is_parsed_as_an_api_page_of_the_same_board(self):
+        board = "https://api.example.com/jobs?filter.office=a"
+        results = list(self.spider.parse_api(self._page([1], start=0, board=board)))
+
+        (request,) = self._requests(results)
+        self.assertEqual(request.callback, self.spider.parse_api)
+        self.assertEqual(request.meta["stored_url"], board)
+        self.assertEqual(request.meta["start_url_id"], _BOARD_ID)
+
+    def test_an_empty_final_page_ends_paging_without_a_warning(self):
+        list(self.spider.parse_api(self._page([1, 2], start=0)))
+
+        with self.assertNoLogs("adapters.adapters.mapping", level="WARNING"):
+            results = list(self.spider.parse_api(self._page([], start=2)))
+
+        self.assertEqual(results, [])
+
+    def test_postings_another_board_returned_still_count_as_new(self):
+        list(self.spider.parse_api(self._page([1, 2], start=0)))
+
+        other = list(
+            self.spider.parse_api(
+                self._page([1, 2], start=0, board="https://api.example.com/other")
+            )
+        )
+
+        self.assertEqual(len(self._requests(other)), 1)
+
+    def test_a_step_that_is_not_positive_ends_paging_with_a_warning(self):
+        document = json.loads(json.dumps(_PAGED_INDEX_DOCUMENT))
+        document["pagination"]["step"] = "`0`"
+        self.mapping = MappedIndex(document)
+
+        with self.assertLogs("adapters.adapters.mapping", level="WARNING"):
+            results = list(self.spider.parse_api(self._page([1, 2], start=0)))
+
+        self.assertEqual(len(results), 2)
+        self.assertEqual(self._requests(results), [])
+
+    def test_a_non_finite_step_ends_paging_but_the_postings_still_go_out(self):
+        document = json.loads(json.dumps(_PAGED_INDEX_DOCUMENT))
+        document["pagination"]["step"] = "size"
+        self.mapping = MappedIndex(document)
+        body = _json_body({"jobs": [_posting(1), _posting(2)], "size": float("nan")})
+        response = _api_response(
+            "https://api.example.com/jobs?start=0",
+            body,
+            meta={"stored_url": "https://api.example.com/jobs", "start_url_id": None},
+        )
+
+        with self.assertLogs("adapters.adapters.mapping", level="WARNING"):
+            results = list(self.spider.parse_api(response))
+
+        self.assertEqual(len(results), 2)
+        self.assertEqual(self._requests(results), [])
+
+    def test_postings_its_filters_drop_still_count_as_new(self):
+        board = "https://api.example.com/jobs?filter.office=b"
+
+        results = list(self.spider.parse_api(self._page([1, 2], start=0, board=board)))
+
+        self.assertEqual(len(self._requests(results)), 1)
+
+    def test_a_page_where_a_filter_key_resolves_nowhere_still_requests_the_next(self):
+        board = "https://api.example.com/jobs?filter.ofice=a"
+
+        with self.assertLogs("scraper.spiders.posting_filters", level="ERROR") as logs:
+            results = list(
+                self.spider.parse_api(self._page([1, 2], start=0, board=board))
+            )
+
+        self.assertEqual(
+            [r.url for r in results], ["https://api.example.com/jobs?start=2"]
+        )
+        self.assertTrue(
+            any("ofice" in line and "did not resolve" in line for line in logs.output)
+        )
+
+    def test_a_page_bringing_nothing_new_ends_paging_despite_an_unresolved_filter(
+        self,
+    ):
+        board = "https://api.example.com/jobs?filter.ofice=a"
+        with self.assertLogs("scraper.spiders.posting_filters", level="ERROR"):
+            list(self.spider.parse_api(self._page([1, 2], start=0, board=board)))
+
+        with self.assertLogs("scraper.spiders.posting_filters", level="ERROR"):
+            results = list(
+                self.spider.parse_api(self._page([1, 2], start=2, board=board))
+            )
+
+        self.assertEqual(results, [])
 
 
 class TestParseApiFilters(ParseApiTestCase):

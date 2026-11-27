@@ -47,6 +47,22 @@ class TestParseApiFilters(unittest.TestCase):
         stored_url = f"https://api.example.com/jobs?{filter_qs}"
         return self._response(jobs, stored_url=stored_url)
 
+    def test_a_filter_key_reads_a_parameter_of_the_request_url(self):
+        jobs = [{"url": "https://x.example/1"}, {"url": "https://x.example/2"}]
+        response = _api_response(
+            "https://api.example.com/jobs?board=eu",
+            _json_body({"jobs": jobs}),
+            meta={
+                "stored_url": "https://api.example.com/jobs"
+                "?filter.request_param(%27board%27)=eu",
+                "start_url_id": None,
+            },
+        )
+
+        items = list(self.spider.parse_api(response))
+
+        self.assertEqual(len(items), 2)
+
     def test_two_values_on_one_key_select_either(self):
         jobs = [
             {"url": "https://x.example/1", "offices": [{"name": "Berlin"}]},
@@ -114,7 +130,8 @@ class TestParseApiFilters(unittest.TestCase):
             {
                 "references": lambda self, doc, url: [
                     PostingRef(url="https://x.example/1", document=None)
-                ]
+                ],
+                "next_page_url": lambda self, doc, url: None,
             },
         )()
         response = self._response_with_filter([{}], "filter.offices[].name=Berlin")

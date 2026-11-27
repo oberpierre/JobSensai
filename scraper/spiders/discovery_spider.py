@@ -42,6 +42,7 @@ class DiscoverySpider(BaseJobSpider):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.registry = AdapterRegistry()
+        self._seen_postings: dict[str, set[str]] = {}
         self.redis_client: redis.Redis | None = None
 
     @classmethod
@@ -231,7 +232,10 @@ class DiscoverySpider(BaseJobSpider):
             return
 
         refs = mapping.references(document, response.url)
-        kept_ids = apply_filters(refs, stored_url, hostname)
+        seen = self._seen_postings.setdefault(stored_url, set())
+        brought_something_new = any(ref.url not in seen for ref in refs)
+        seen.update(ref.url for ref in refs)
+        kept_ids = apply_filters(refs, stored_url, response.url, hostname)
         if kept_ids is None:
             return
 
@@ -257,6 +261,18 @@ class DiscoverySpider(BaseJobSpider):
                     source_url=response.url,
                     content_type="application/json",
                 )
+
+        next_url = (
+            mapping.next_page_url(document, response.url)
+            if brought_something_new
+            else None
+        )
+        if next_url is not None:
+            yield scrapy.Request(
+                next_url,
+                callback=self.parse_api,
+                meta={"start_url_id": start_url_id, "stored_url": stored_url},
+            )
 
     def _trigger_mapping_learning(
         self, response: scrapy.http.Response, hostname: str

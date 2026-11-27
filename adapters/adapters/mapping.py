@@ -13,9 +13,17 @@ than the first time a posting reaches it.
 import html
 import json
 import logging
+import math
 from pathlib import Path
 from typing import Any
-from urllib.parse import urljoin
+from urllib.parse import (
+    SplitResult,
+    parse_qsl,
+    urlencode,
+    urljoin,
+    urlsplit,
+    urlunsplit,
+)
 
 import jmespath
 from jmespath import functions
@@ -45,7 +53,8 @@ _SILVER_SCHEMA_KEYS = frozenset(
 _INDEX_JMESPATH_KEYS = frozenset({"postings", "posting_url", "content_url"})
 _INDEX_REQUIRED_KEYS = frozenset({"postings", "posting_url"})
 
-_TOP_LEVEL_KEYS = frozenset({"version", "type", "domains", "jmespath"})
+_TOP_LEVEL_KEYS = frozenset({"version", "type", "domains", "jmespath", "pagination"})
+_PAGINATION_KEYS = frozenset({"param", "offset", "step"})
 
 _KIND_INDEX = "index"
 _KIND_DETAIL = "detail"
@@ -63,6 +72,14 @@ class _MappingFunctions(functions.Functions):
     unescape and markdown are typed to a single string argument, so applying either
     to a list raises at map time rather than silently stringifying it.
     """
+
+    def __init__(self, request_params: dict[str, str] | None = None) -> None:
+        super().__init__()
+        self._request_params = request_params or {}
+
+    @functions.signature({"types": ["string"]})
+    def _func_request_param(self, name: str) -> str | None:
+        return self._request_params.get(name)
 
     @functions.signature({"types": ["string", "null"]})
     def _func_unescape(self, value: str | None) -> str | None:
@@ -87,20 +104,29 @@ class _MappingFunctions(functions.Functions):
         return pay_period(value) if isinstance(value, str) else None
 
 
-_CUSTOM_FUNCTION_NAMES = frozenset({"unescape", "markdown", "hundredths", "pay_period"})
+_CUSTOM_FUNCTION_NAMES = frozenset(
+    {"unescape", "markdown", "hundredths", "pay_period", "request_param"}
+)
 _BUILTIN_FUNCTION_NAMES = frozenset(functions.Functions.FUNCTION_TABLE.keys())
 _KNOWN_FUNCTION_NAMES = _BUILTIN_FUNCTION_NAMES | _CUSTOM_FUNCTION_NAMES
-_OPTIONS = jmespath.Options(custom_functions=_MappingFunctions())
 
 
-def evaluate_expression(expression: str, document: dict | list) -> Any:
+def _options_for(url: str) -> jmespath.Options:
+    """Options whose request_param() reads the query of *url*, last copy winning."""
+    params = dict(parse_qsl(urlsplit(url).query, keep_blank_values=True))
+    return jmespath.Options(custom_functions=_MappingFunctions(params))
+
+
+def evaluate_expression(
+    expression: str, document: dict | list, request_url: str = ""
+) -> Any:
     """Evaluate *expression* against *document*, outside any mapping document.
 
     The engine's one door for an ad-hoc expression a document never declared, a
     spider's ``filter.`` key today. Compiling then searching with
-    ``options=_OPTIONS`` explicitly, rather than the ``jmespath.search`` shortcut
-    that defaults ``options`` to ``None``, keeps ``unescape``, ``markdown`` and the
-    unknown-function walk below live for this caller too.
+    explicit options, rather than the ``jmespath.search`` shortcut that defaults
+    ``options`` to ``None``, keeps ``unescape``, ``markdown`` and the unknown-function
+    walk below live for this caller too. ``request_param()`` reads *request_url*.
     """
     try:
         compiled = jmespath.compile(expression)
@@ -112,7 +138,7 @@ def evaluate_expression(expression: str, document: dict | list) -> Any:
         raise MappingError(f"jmespath expression must be a string: {exc}") from exc
     _validate_function_names(compiled.parsed)
     try:
-        return compiled.search(document, options=_OPTIONS)
+        return compiled.search(document, options=_options_for(request_url))
     except jmespath.exceptions.JMESPathError as exc:
         raise MappingError(f"evaluating {expression!r} failed: {exc}") from exc
 
@@ -189,6 +215,62 @@ def _compile_jmespath_block(document: dict, allowed_keys: frozenset) -> dict:
     return compiled
 
 
+def _is_finite_number(value: object) -> bool:
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+    )
+
+
+def _compile_pagination(
+    block: Any,
+) -> tuple[str, jmespath.parser.ParsedResult, jmespath.parser.ParsedResult] | None:
+    if block is None:
+        return None
+    if not isinstance(block, dict) or set(block) != _PAGINATION_KEYS:
+        raise MappingError(
+            f"'pagination' must be an object of exactly {sorted(_PAGINATION_KEYS)}"
+        )
+    param = block["param"]
+    if not isinstance(param, str) or not param:
+        raise MappingError("pagination 'param' must be a non-empty string")
+    compiled = []
+    for key in ("offset", "step"):
+        try:
+            parsed = jmespath.compile(block[key])
+        except jmespath.exceptions.ParseError as exc:
+            raise MappingError(f"invalid pagination {key!r} expression: {exc}") from exc
+        except TypeError as exc:
+            raise MappingError(f"pagination {key!r} must be a string: {exc}") from exc
+        _validate_function_names(parsed.parsed)
+        compiled.append(parsed)
+    return param, compiled[0], compiled[1]
+
+
+def _with_query_param(parts: SplitResult, param: str, value: str) -> str:
+    """Rebuild the URL with one *param* pair set to *value*, others as written.
+
+    The first copy keeps its own spelling of the name, so an encoded name stays
+    encoded, and a name appended fresh is encoded by urlencode.
+    """
+    pairs: list[str] = []
+    written = False
+    for pair in parts.query.split("&"):
+        if not pair:
+            continue
+        decoded = parse_qsl(pair, keep_blank_values=True)
+        if not decoded or decoded[0][0] != param:
+            pairs.append(pair)
+        elif not written:
+            raw_name = pair.split("=", 1)[0]
+            pairs.append(f"{raw_name}={urlencode([('', value)])[1:]}")
+            written = True
+    if not written:
+        pairs.append(urlencode([(param, value)]))
+    return urlunsplit(parts._replace(query="&".join(pairs)))
+
+
 class MappedIndex(IndexMapping):
     """An index mapping interpreted from a document: finds postings and their URLs."""
 
@@ -201,14 +283,48 @@ class MappedIndex(IndexMapping):
         missing = _INDEX_REQUIRED_KEYS - self._compiled.keys()
         if missing:
             raise MappingError(f"index document missing key(s): {sorted(missing)}")
+        self._pagination = _compile_pagination(document.get("pagination"))
 
-    def _resolve_url(self, key: str, element: Any, start_url: str) -> str:
+    def next_page_url(self, document: dict | list, request_url: str) -> str | None:
+        if self._pagination is None:
+            return None
+        param, offset_expr, step_expr = self._pagination
+        parts = urlsplit(request_url)
+        options = _options_for(request_url)
+        try:
+            offset = offset_expr.search(document, options=options)
+            step = step_expr.search(document, options=options)
+        except jmespath.exceptions.JMESPathError as exc:
+            logger.warning("Paging ended at %s: %s", request_url, exc)
+            return None
+        if not _is_finite_number(offset) or offset < 0:
+            logger.warning(
+                "Paging ended at %s: offset resolved to %r, not zero or more",
+                request_url,
+                offset,
+            )
+            return None
+        if not _is_finite_number(step) or step <= 0:
+            logger.warning(
+                "Paging ended at %s: step resolved to %r, not a positive number",
+                request_url,
+                step,
+            )
+            return None
+        advanced = offset + step
+        if advanced == int(advanced):
+            advanced = int(advanced)
+        return _with_query_param(parts, param, str(advanced))
+
+    def _resolve_url(
+        self, key: str, element: Any, start_url: str, options: jmespath.Options
+    ) -> str:
         """Evaluate the *key* expression on *element* into an absolute URL.
 
         Raises ValueError, naming the key, when it gives no usable address.
         """
         try:
-            value = self._compiled[key].search(element, options=_OPTIONS)
+            value = self._compiled[key].search(element, options=options)
         except jmespath.exceptions.JMESPathError as exc:
             raise ValueError(f"{key} expression raised: {exc}") from exc
         if not isinstance(value, str) or not value:
@@ -221,8 +337,9 @@ class MappedIndex(IndexMapping):
             ) from exc
 
     def references(self, document: dict | list, start_url: str) -> list[PostingRef]:
+        options = _options_for(start_url)
         try:
-            postings = self._compiled["postings"].search(document, options=_OPTIONS)
+            postings = self._compiled["postings"].search(document, options=options)
         except jmespath.exceptions.JMESPathError as exc:
             logger.error("postings expression raised for %s: %s", start_url, exc)
             return []
@@ -238,13 +355,15 @@ class MappedIndex(IndexMapping):
             # One posting's surprise (a raise, or a shape a URL expression can't resolve
             # into an address) is never evidence about the rest of the response.
             try:
-                resolved_url = self._resolve_url("posting_url", element, start_url)
+                resolved_url = self._resolve_url(
+                    "posting_url", element, start_url, options
+                )
             except ValueError as exc:
                 logger.error("Skipping a posting from %s: %s", start_url, exc)
                 continue
             try:
                 content_url = (
-                    self._resolve_url("content_url", element, start_url)
+                    self._resolve_url("content_url", element, start_url, options)
                     if "content_url" in self._compiled
                     else None
                 )
@@ -271,12 +390,14 @@ class MappedDetail(DetailMapping):
         _validate_top_level(document)
         _validate_version(document)
         _validate_type(document, _KIND_DETAIL)
+        if "pagination" in document:
+            raise MappingError("a detail document cannot declare pagination")
         self.domains: list[str] = _validate_domains(document)
         self._compiled = _compile_jmespath_block(document, _SILVER_SCHEMA_KEYS)
 
     def to_silver(self, document: dict | list) -> dict:
         return {
-            key: expr.search(document, options=_OPTIONS)
+            key: expr.search(document, options=_options_for(""))
             for key, expr in self._compiled.items()
         }
 

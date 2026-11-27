@@ -61,6 +61,14 @@ class IndexMapping(ABC):
 
     domains: list[str] = []
 
+    def next_page_url(self, document: dict | list, request_url: str) -> str | None:
+        """Return the address of the page after *document*, or None for a single page.
+
+        The spider decides whether to follow it, since only the crawl knows which
+        postings it has already seen.
+        """
+        return None
+
     @abstractmethod
     def references(self, document: dict | list, start_url: str) -> list[PostingRef]:
         """Return the postings *document* (the response to *start_url*) carries."""
