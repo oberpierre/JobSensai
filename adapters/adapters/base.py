@@ -81,8 +81,12 @@ class DetailMapping(ABC):
     domains: list[str] = []
 
     @abstractmethod
-    def to_silver(self, document: dict | list) -> dict:
-        """Return the Silver fields *document* (one posting) carries."""
+    def to_silver(self, document: dict | list, source_url: str) -> dict:
+        """Return the Silver fields *document* (one posting) carries.
+
+        *source_url* is the response the document was taken from, which an
+        expression reads through ``request_param()``.
+        """
         pass
 
 

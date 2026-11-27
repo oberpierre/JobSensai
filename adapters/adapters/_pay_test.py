@@ -149,31 +149,33 @@ class TestPayViolation(unittest.TestCase):
 
 class TestPayThroughTheEngine(unittest.TestCase):
     def test_hundredths_converts(self):
-        self.assertEqual(evaluate_expression("hundredths(n)", {"n": 12345}), 123.45)
+        self.assertEqual(evaluate_expression("hundredths(n)", {"n": 12345}, ""), 123.45)
 
     def test_hundredths_of_absent_is_none(self):
-        self.assertIsNone(evaluate_expression("hundredths(n)", {}))
+        self.assertIsNone(evaluate_expression("hundredths(n)", {}, ""))
 
     def test_pay_period_reads_text(self):
         self.assertEqual(
-            evaluate_expression("pay_period(t)", {"t": "per-hour-wage"}), "hour"
+            evaluate_expression("pay_period(t)", {"t": "per-hour-wage"}, ""), "hour"
         )
 
     def test_hundredths_of_a_string_is_none(self):
-        self.assertIsNone(evaluate_expression("hundredths(t)", {"t": "x"}))
+        self.assertIsNone(evaluate_expression("hundredths(t)", {"t": "x"}, ""))
 
     def test_hundredths_of_a_bool_is_none(self):
-        self.assertIsNone(evaluate_expression("hundredths(t)", {"t": True}))
+        self.assertIsNone(evaluate_expression("hundredths(t)", {"t": True}, ""))
 
     def test_pay_period_of_a_number_is_none(self):
-        self.assertIsNone(evaluate_expression("pay_period(t)", {"t": 7}))
+        self.assertIsNone(evaluate_expression("pay_period(t)", {"t": 7}, ""))
 
     def test_pay_expression_against_a_posting(self):
-        self.assertEqual(evaluate_expression(_PAY_EXPRESSION, _POSTING), _EXPECTED_PAY)
+        self.assertEqual(
+            evaluate_expression(_PAY_EXPRESSION, _POSTING, ""), _EXPECTED_PAY
+        )
 
     def test_pay_expression_against_no_ranges_is_none(self):
         self.assertIsNone(
-            evaluate_expression(_PAY_EXPRESSION, {"pay_input_ranges": []})
+            evaluate_expression(_PAY_EXPRESSION, {"pay_input_ranges": []}, "")
         )
 
     def test_pay_expression_with_a_floor_only(self):
@@ -187,7 +189,7 @@ class TestPayThroughTheEngine(unittest.TestCase):
             ]
         }
         self.assertEqual(
-            evaluate_expression(_PAY_EXPRESSION, posting),
+            evaluate_expression(_PAY_EXPRESSION, posting, ""),
             {"min": 50000.0, "max": None, "currency": "EUR", "period": "year"},
         )
 
@@ -205,7 +207,10 @@ class TestPayThroughTheEngine(unittest.TestCase):
                 },
             }
         )
-        self.assertEqual(mapping.to_silver(_POSTING)["pay"], _EXPECTED_PAY)
+        self.assertEqual(
+            mapping.to_silver(_POSTING, "https://api.example.com/jobs/1")["pay"],
+            _EXPECTED_PAY,
+        )
 
 
 if __name__ == "__main__":

@@ -352,8 +352,9 @@ class DetailMappingSnapshotTest:
     Combine with ``unittest.TestCase``. Subclasses set ``basename``, from which both
     the fixture directory and the mapping document path are derived. Fixtures live at
     ``<test dir>/fixtures/<basename>/`` as ``detail.json`` (the captured posting,
-    parsed) and ``expected.json`` (the Silver dict); the mapping document lives at
-    ``<test dir>/mappings/<basename>.json``. Field comparison rules mirror
+    parsed) and ``expected.json`` (the Silver dict plus a required ``url`` key, the
+    posting's source address, which is not a Silver field); the mapping document
+    lives at ``<test dir>/mappings/<basename>.json``. Field comparison rules mirror
     ExtractionSnapshotTest's exactly, decorrelating the truth agent (which grounds
     what the posting states) from the document (which declares what its author could
     express).
@@ -384,10 +385,18 @@ class DetailMappingSnapshotTest:
         self.mapping = load_mapping_file(self._mapping_path())
         # An index document has no to_silver, and erroring here would report an
         # AttributeError for every test instead of the one that names the kind.
+        url = self.snapshot.get("url")
         self.data = (
-            self.mapping.to_silver(self.document)
-            if isinstance(self.mapping, DetailMapping)
+            self.mapping.to_silver(self.document, url)
+            if isinstance(self.mapping, DetailMapping) and isinstance(url, str)
             else {}
+        )
+
+    def test_snapshot_names_its_url(self):
+        url = self.snapshot.get("url")
+        self.assertTrue(
+            isinstance(url, str) and url,
+            f"{self.basename}: snapshot names no URL for request_param() to read",
         )
 
     def test_document_is_a_detail_mapping(self):

@@ -103,6 +103,9 @@ class TestSilverWorkerMappedRows(unittest.TestCase):
         self._process(mock_db, self._raw_job(json.dumps({"title": "Engineer"})))
 
         self.worker.registry.get_detail_mapping.assert_called_once_with(self.SOURCE_URL)
+        mock_mapping.to_silver.assert_called_once_with(
+            {"title": "Engineer"}, self.SOURCE_URL
+        )
         self.worker.registry.get_extraction_adapter.assert_not_called()
         mock_db.commit.assert_called_once()
 

@@ -291,7 +291,7 @@ class SilverWorker:
             return
 
         try:
-            mapped = mapping.to_silver(document)
+            mapped = mapping.to_silver(document, raw_job.source_url)
         except Exception as e:
             logger.error(f"detail mapping for {hostname} (posting {url}) raised: {e}")
             record_ingest_failure(

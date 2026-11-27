@@ -118,7 +118,7 @@ def _options_for(url: str) -> jmespath.Options:
 
 
 def evaluate_expression(
-    expression: str, document: dict | list, request_url: str = ""
+    expression: str, document: dict | list, request_url: str
 ) -> Any:
     """Evaluate *expression* against *document*, outside any mapping document.
 
@@ -395,9 +395,10 @@ class MappedDetail(DetailMapping):
         self.domains: list[str] = _validate_domains(document)
         self._compiled = _compile_jmespath_block(document, _SILVER_SCHEMA_KEYS)
 
-    def to_silver(self, document: dict | list) -> dict:
+    def to_silver(self, document: dict | list, source_url: str) -> dict:
+        options = _options_for(source_url)
         return {
-            key: expr.search(document, options=_options_for(""))
+            key: expr.search(document, options=options)
             for key, expr in self._compiled.items()
         }
 

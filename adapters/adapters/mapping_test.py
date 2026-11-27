@@ -33,6 +33,8 @@ _DETAIL_DOCUMENT = {
     },
 }
 
+_SOURCE_URL = "https://boards-api.example.com/jobs/1"
+
 _INDEX_DOCUMENT = {
     "version": 1,
     "type": "index",
@@ -52,31 +54,46 @@ class MappedDetailTest(unittest.TestCase):
         self.assertEqual(self.mapping.domains, ["boards-api.example.com"])
 
     def test_plain_path_and_string_literal_constant(self):
-        silver = self.mapping.to_silver({"title": "Engineer"})
+        silver = self.mapping.to_silver({"title": "Engineer"}, _SOURCE_URL)
         self.assertEqual(silver["title"], "Engineer")
         self.assertEqual(silver["company_name"], "Acme")
 
+    def test_request_param_reads_the_source_url_query(self):
+        mapping = MappedDetail(
+            {
+                **_DETAIL_DOCUMENT,
+                "jmespath": {
+                    **_DETAIL_DOCUMENT["jmespath"],
+                    "title": "request_param('q')",
+                },
+            }
+        )
+
+        silver = mapping.to_silver({}, "https://boards-api.example.com/jobs?q=eng")
+
+        self.assertEqual(silver["title"], "eng")
+
     def test_projection_over_a_list(self):
         posting = {"offices": [{"name": "Berlin"}, {"name": "Remote"}]}
-        silver = self.mapping.to_silver(posting)
+        silver = self.mapping.to_silver(posting, _SOURCE_URL)
         self.assertEqual(silver["locations"], ["Berlin", "Remote"])
 
     def test_projection_over_an_empty_list_is_an_empty_list(self):
-        silver = self.mapping.to_silver({"offices": []})
+        silver = self.mapping.to_silver({"offices": []}, _SOURCE_URL)
         self.assertEqual(silver["locations"], [])
 
     def test_multiselect_hash_into_metadata(self):
         posting = {"pay_input_ranges": {"min": 1, "max": 2}}
-        silver = self.mapping.to_silver(posting)
+        silver = self.mapping.to_silver(posting, _SOURCE_URL)
         self.assertEqual(silver["metadata"], {"pay": {"min": 1, "max": 2}})
 
     def test_both_custom_functions_chained(self):
         posting = {"content": "&lt;p&gt;Hello&lt;/p&gt;"}
-        silver = self.mapping.to_silver(posting)
+        silver = self.mapping.to_silver(posting, _SOURCE_URL)
         self.assertEqual(silver["description"], html_to_markdown("<p>Hello</p>"))
 
     def test_a_key_the_platform_omits_evaluates_to_none(self):
-        silver = self.mapping.to_silver({"title": "Engineer"})
+        silver = self.mapping.to_silver({"title": "Engineer"}, _SOURCE_URL)
         self.assertIsNone(silver["employment_type"])
         # The custom functions pass an absent source through quietly too, rather
         # than treating None as the wrong type.
@@ -87,7 +104,7 @@ class MappedDetailTest(unittest.TestCase):
         # document is mapped.
         posting = {"content": ["not", "a", "string"]}
         with self.assertRaises(jmespath.exceptions.JMESPathTypeError):
-            self.mapping.to_silver(posting)
+            self.mapping.to_silver(posting, _SOURCE_URL)
 
 
 class MappedIndexTest(unittest.TestCase):
@@ -517,24 +534,26 @@ class EvaluateExpressionTest(unittest.TestCase):
 
     def test_plain_path(self):
         self.assertEqual(
-            evaluate_expression("offices[].name", {"offices": [{"name": "Berlin"}]}),
+            evaluate_expression(
+                "offices[].name", {"offices": [{"name": "Berlin"}]}, ""
+            ),
             ["Berlin"],
         )
 
     def test_unescape_evaluates_correctly(self):
-        result = evaluate_expression("unescape(content)", {"content": "&lt;b&gt;"})
+        result = evaluate_expression("unescape(content)", {"content": "&lt;b&gt;"}, "")
         self.assertEqual(result, "<b>")
 
     def test_markdown_evaluates_correctly(self):
-        result = evaluate_expression("markdown(content)", {"content": "<p>Hi</p>"})
+        result = evaluate_expression("markdown(content)", {"content": "<p>Hi</p>"}, "")
         self.assertEqual(result, html_to_markdown("<p>Hi</p>"))
 
     def test_absent_path_evaluates_to_none(self):
-        self.assertIsNone(evaluate_expression("missing", {}))
+        self.assertIsNone(evaluate_expression("missing", {}, ""))
 
     def test_syntax_error_is_a_mapping_error(self):
         with self.assertRaises(MappingError):
-            evaluate_expression("a[", {})
+            evaluate_expression("a[", {}, "")
 
     def test_unknown_function_name_is_refused_at_the_same_point_a_document_would_be(
         self,
@@ -543,16 +562,22 @@ class EvaluateExpressionTest(unittest.TestCase):
         # exactly as a mapping document's own construction-time walk catches it.
         jmespath.compile("no_such_function(title)")
         with self.assertRaises(MappingError):
-            evaluate_expression("no_such_function(title)", {"title": "x"})
+            evaluate_expression("no_such_function(title)", {"title": "x"}, "")
 
     def test_custom_function_signature_rejecting_its_argument_is_a_mapping_error(self):
         with self.assertRaises(MappingError):
             evaluate_expression(
-                "markdown(content)", {"content": ["not", "a", "string"]}
+                "markdown(content)", {"content": ["not", "a", "string"]}, ""
             )
 
+    def test_request_param_reads_the_request_url(self):
+        self.assertEqual(
+            evaluate_expression("request_param('q')", {}, "https://x.example/?q=7"),
+            "7",
+        )
+
     def test_document_may_be_a_bare_list(self):
-        self.assertEqual(evaluate_expression("[0]", [{"a": 1}, {"a": 2}]), {"a": 1})
+        self.assertEqual(evaluate_expression("[0]", [{"a": 1}, {"a": 2}], ""), {"a": 1})
 
 
 if __name__ == "__main__":

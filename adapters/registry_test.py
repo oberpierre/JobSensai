@@ -24,7 +24,7 @@ class _StubIndexMapping(IndexMapping):
 class _StubDetailMapping(DetailMapping):
     domains = ["stub-detail.example.com"]
 
-    def to_silver(self, document: dict) -> dict:
+    def to_silver(self, document: dict, source_url: str) -> dict:
         return {}
 
 

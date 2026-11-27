@@ -341,7 +341,7 @@ class TestSilverFieldPrompts(unittest.TestCase):
                 )
         for template, expr, path, doc in checks:
             with self.subTest(expr=expr, path=str(path)):
-                value = evaluate_expression(expr, doc)  # type: ignore[arg-type]
+                value = evaluate_expression(expr, doc, "")  # type: ignore[arg-type]
                 self.assertTrue(
                     _selects_nothing(value),
                     f"{expr!r} selects {value!r} from {path}: change the example in "

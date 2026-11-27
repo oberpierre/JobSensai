@@ -50,6 +50,7 @@ _DETAIL_DOCUMENT = {
 _DETAIL_DESCRIPTION = html_to_markdown("<p>We build things.</p>")
 
 _DETAIL_SNAPSHOT = {
+    "url": "https://example.com/api/jobs/1",
     "title": "Staff Engineer",
     "company_name": "Acme",
     "employment_type": "Full-time",
@@ -341,6 +342,42 @@ class TestDetailMappingSnapshotTest(unittest.TestCase):
             result = _run(case)
         self.assertTrue(result.wasSuccessful(), result.failures or result.errors)
 
+    def test_request_param_reads_the_snapshots_url(self):
+        mapping = {
+            **_BASE_DETAIL_MAPPING,
+            "jmespath": {
+                **_BASE_DETAIL_MAPPING["jmespath"],
+                "title": "request_param('q')",
+            },
+        }
+        snapshot = {
+            **_DETAIL_SNAPSHOT,
+            "url": "https://example.com/api/jobs/1?q=Staff",
+            "title": "Staff",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            case = _detail_case(
+                Path(tmp), "reads_url", mapping, _DETAIL_DOCUMENT, snapshot
+            )
+            result = _run(case)
+        self.assertTrue(result.wasSuccessful(), result.failures or result.errors)
+
+    def test_guard_fails_with_a_message_when_url_key_is_absent(self):
+        snapshot = {k: v for k, v in _DETAIL_SNAPSHOT.items() if k != "url"}
+        with tempfile.TemporaryDirectory() as tmp:
+            case = _detail_case(
+                Path(tmp),
+                "no_url_key",
+                _BASE_DETAIL_MAPPING,
+                _DETAIL_DOCUMENT,
+                snapshot,
+            )
+            outcome = _run_one(case, "test_snapshot_names_its_url")
+            errored = _run(case)
+        self.assertFalse(outcome.wasSuccessful())
+        self.assertIn("no URL", str(outcome.failures[0][1]))
+        self.assertEqual(errored.errors, [])
+
     def test_fails_on_wrong_scalar_field(self):
         snapshot = {**_DETAIL_SNAPSHOT, "title": "Something Else"}
         with tempfile.TemporaryDirectory() as tmp:
@@ -402,6 +439,7 @@ class TestDetailMappingSnapshotTest(unittest.TestCase):
         # The assertion that stops whole-dict equality creeping back in: the mapping
         # computes every field, the snapshot pins only two of them.
         subset = {
+            "url": _DETAIL_SNAPSHOT["url"],
             "title": _DETAIL_SNAPSHOT["title"],
             "description": _DETAIL_SNAPSHOT["description"],
         }

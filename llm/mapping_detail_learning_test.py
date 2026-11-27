@@ -40,7 +40,10 @@ def _stub_model(truth: dict, jmespath_reply: dict | str) -> MagicMock:
 
 
 def _learn(
-    truth: dict, jmespath_reply: dict | None = None, posting: dict | None = None
+    truth: dict,
+    jmespath_reply: dict | None = None,
+    posting: dict | None = None,
+    url: str = _URL,
 ):
     """Run learn_mapping for one detail case and return everything it wrote."""
     posting = _POSTING if posting is None else posting
@@ -51,7 +54,7 @@ def _learn(
         tempfile.TemporaryDirectory() as tmp,
         patch("llm.adapter_files._ADAPTERS_DIR", Path(tmp)),
     ):
-        names, model_name = learn_mapping(model, _DOMAIN, _URL, posting, "detail")
+        names, model_name = learn_mapping(model, _DOMAIN, url, posting, "detail")
         fixtures = Path(tmp) / "fixtures" / names.basename
         detail_text = (fixtures / "detail.json").read_text()
         expected = json.loads((fixtures / "expected.json").read_text())
@@ -74,6 +77,7 @@ class TestLearnDetailMappingDescription(unittest.TestCase):
         names, _, detail_text, expected, test_src, _ = _learn(truth)
         self.assertEqual(detail_text, json.dumps(_POSTING, indent=2))
         self.assertEqual(expected["description"], "Build things")
+        self.assertEqual(expected["url"], _URL)
         self.assertEqual(
             expected["description_source"], {"field": "content", "html_escaped": True}
         )
@@ -88,6 +92,18 @@ class TestLearnDetailMappingDescription(unittest.TestCase):
         }
         _, _, _, expected, _, _ = _learn(truth)
         self.assertEqual(expected["description"], "<p>Build things</p>")
+
+    def test_a_description_field_may_read_a_parameter_of_the_url(self):
+        truth = {
+            "title": "Engineer",
+            "company_name": "Acme",
+            "description_source": {
+                "field": "request_param('d')",
+                "html_escaped": False,
+            },
+        }
+        expected = _learn(truth, url=_URL + "?d=Hello")[3]
+        self.assertEqual(expected["description"], "Hello")
 
     def test_d3_html_escaped_field_is_unescaped_once(self):
         truth = {

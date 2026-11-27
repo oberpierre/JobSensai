@@ -168,7 +168,7 @@ def _calls_markdown_or_unescape(node: object) -> bool:
 
 
 def _resolve_detail_description(
-    truth: dict, document: dict | list
+    truth: dict, document: dict | list, url: str
 ) -> tuple[str | None, dict | None]:
     """Resolve a detail truth reply's description: a named field, rendered once, or
     a transcription. Returns the description and the source to pin in
@@ -198,7 +198,7 @@ def _resolve_detail_description(
             "convert its result a second time"
         )
     try:
-        value = evaluate_expression(field, document)
+        value = evaluate_expression(field, document, url)
     except MappingError as exc:
         raise UnlearnablePage(
             f"description_source.field failed to evaluate: {exc}"
@@ -229,7 +229,7 @@ def _learn_detail_mapping(
     if truth == {}:
         raise TruthAgentUnreadable("truth agent reply could not be parsed")
 
-    description, description_source = _resolve_detail_description(truth, document)
+    description, description_source = _resolve_detail_description(truth, document, url)
     if (
         not _is_grounded_text(truth.get("title"))
         or not _is_grounded_text(truth.get("company_name"))
@@ -238,9 +238,12 @@ def _learn_detail_mapping(
         raise UnlearnablePage("truth agent grounded no title, company or description")
 
     expected = {
-        field: truth[field]
-        for field in _SILVER_FIELDS
-        if field != "description" and field in truth
+        "url": url,
+        **{
+            field: truth[field]
+            for field in _SILVER_FIELDS
+            if field != "description" and field in truth
+        },
     }
     expected["description"] = description
     if description_source is not None:

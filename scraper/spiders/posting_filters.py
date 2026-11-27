@@ -29,7 +29,7 @@ def apply_filters(
 
     for key in filter_params:
         try:
-            evaluate_expression(key, {})
+            evaluate_expression(key, {}, request_url)
         except MappingError as exc:
             logger.error("filter.%s is invalid on %s: %s", key, hostname, exc)
             return None

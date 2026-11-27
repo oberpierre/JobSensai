@@ -22,7 +22,11 @@ _SILVER = {
     "description": "We build things.",
 }
 _DOCUMENT = {"title": "Staff Engineer", "content": "<p>We build things.</p>"}
-_SNAPSHOT = {"title": "Staff Engineer", "company_name": "Acme"}
+_SNAPSHOT = {
+    "url": "https://example.com/jobs/1",
+    "title": "Staff Engineer",
+    "company_name": "Acme",
+}
 _PAY = {"min": 190000, "max": 230000, "currency": "USD", "period": "year"}
 
 _GREENHOUSE_PAY = (
