@@ -8,11 +8,13 @@ posting states, then a code agent writes the expression that finds it.
 import copy
 import html
 import json
+import logging
 
 import jmespath
 
 from adapters.adapters._markdown import html_to_markdown
 from adapters.adapters.mapping import MappingError, evaluate_expression
+from llm import adapter_files
 from llm.adapter_files import (
     _SILVER_FIELDS,
     MappingNames,
@@ -29,6 +31,8 @@ from llm.model import (
     parse_json_object,
     strip_code_fences,
 )
+
+logger = logging.getLogger(__name__)
 
 # Tokens reserved for the prompt scaffold around the body and the model's reply,
 # subtracted from the context window before sizing the body to it.
@@ -103,7 +107,12 @@ def _trim_to_budget(document: dict | list, budget: int) -> tuple[dict | list, st
 
 
 def _write_generated_mapping_document(
-    names: MappingNames, model: LLMModel, mapping_type: str, domain: str, text: str
+    names: MappingNames,
+    model: LLMModel,
+    mapping_type: str,
+    domain: str,
+    url: str,
+    text: str,
 ) -> None:
     """Ask the code agent for the `jmespath` block and write the finished document.
 
@@ -111,7 +120,7 @@ def _write_generated_mapping_document(
     version/type/domains rather than trust what the model returned for them, since
     an invented hostname would otherwise produce a document that routes nothing.
     """
-    code_reply = model.generate_mapping(mapping_type, text, [domain])
+    code_reply = model.generate_mapping(mapping_type, text, [domain], url)
     parsed_code = parse_json_object(strip_code_fences(code_reply))
     if parsed_code == {}:
         # A reviewer's question is what the model produced, not what could be
@@ -147,7 +156,7 @@ def _learn_index_mapping(
     _write_mapping_snapshot(
         names, "index.json", trimmed_text, expected, "IndexMappingSnapshotTest"
     )
-    _write_generated_mapping_document(names, model, "index", domain, trimmed_text)
+    _write_generated_mapping_document(names, model, "index", domain, url, trimmed_text)
     return names, model.model_name
 
 
@@ -230,12 +239,8 @@ def _learn_detail_mapping(
         raise TruthAgentUnreadable("truth agent reply could not be parsed")
 
     description, description_source = _resolve_detail_description(truth, document, url)
-    if (
-        not _is_grounded_text(truth.get("title"))
-        or not _is_grounded_text(truth.get("company_name"))
-        or not _is_grounded_text(description)
-    ):
-        raise UnlearnablePage("truth agent grounded no title, company or description")
+    if not _is_grounded_text(truth.get("title")) or not _is_grounded_text(description):
+        raise UnlearnablePage("truth agent grounded no title or description")
 
     expected = {
         "url": url,
@@ -245,14 +250,81 @@ def _learn_detail_mapping(
             if field != "description" and field in truth
         },
     }
+    if not _is_grounded_text(expected.get("company_name")):
+        # Left out rather than pinned blank: a mapping inferring a literal still
+        # passes, and one with no company fails the required-field check.
+        expected.pop("company_name", None)
     expected["description"] = description
     if description_source is not None:
         expected["description_source"] = description_source
     _write_mapping_snapshot(
         names, "detail.json", text, expected, "DetailMappingSnapshotTest"
     )
-    _write_generated_mapping_document(names, model, "detail", domain, text)
+    _write_generated_mapping_document(names, model, "detail", domain, url, text)
     return names, model.model_name
+
+
+def company_note(names: MappingNames) -> str:
+    """What a reviewer must check about the written detail mapping's company.
+
+    Empty when the mapping reads the company from the posting, which needs no
+    review beyond the snapshot. Judged from the mapping together with what the truth
+    agent grounded, so it never claims the posting states no company on the mapping
+    alone.
+    """
+    try:
+        expression = json.loads(adapter_files._mapping_path(names).read_text())[
+            "jmespath"
+        ].get("company_name")
+        expected = json.loads(
+            (
+                adapter_files._ADAPTERS_DIR
+                / "fixtures"
+                / names.basename
+                / "expected.json"
+            ).read_text()
+        )
+        grounded = expected.get("company_name")
+        node = None
+        if isinstance(expression, str) and expression.strip():
+            node = jmespath.compile(expression).parsed
+            document = json.loads(
+                (
+                    adapter_files._ADAPTERS_DIR
+                    / "fixtures"
+                    / names.basename
+                    / "detail.json"
+                ).read_text()
+            )
+            resolved = evaluate_expression(
+                expression, document, expected.get("url", "")
+            )
+            # A path matching nothing leaves the company out as surely as no key.
+            if not isinstance(resolved, str) or not resolved.strip():
+                node = None
+    except (OSError, ValueError, KeyError, AttributeError, MappingError) as exc:
+        logger.error("Could not check the company of %s: %s", names.basename, exc)
+        return (
+            "The mapping's company could not be checked, so verify by hand that it "
+            f"names the employer ({exc})."
+        )
+    if node is None and grounded:
+        return (
+            f"The truth agent grounded the company `{grounded}` but the mapping has "
+            "none that resolves, so its snapshot fails. Add the company to the mapping."
+        )
+    if node is None:
+        return (
+            "Neither agent found a company, so the mapping has none that resolves "
+            "and its snapshot fails. Add the company to the mapping and to "
+            "`expected.json` before merging."
+        )
+    if node.get("type") != "literal":
+        return ""
+    return (
+        f"The mapping states the company as the literal `{node['value']}` rather than "
+        "reading it from the posting. Check it names the employer before merging."
+    )
 
 
 def learn_mapping(

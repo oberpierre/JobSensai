@@ -398,7 +398,7 @@ class TestProcessDetailMappingTask(unittest.TestCase):
     @patch("llm.learning_task.logger")
     def test_unlearnable_page_on_detail_holds_the_lease(self, mock_logger):
         self.mock_redis.set.return_value = True
-        exc = UnlearnablePage("truth agent grounded no title, company or description")
+        exc = UnlearnablePage("truth agent grounded no title or description")
         with patch("llm.learning_task.learn_mapping", side_effect=exc):
             result = self.worker.process_task(
                 self._payload(), "extraction_learning_tasks"

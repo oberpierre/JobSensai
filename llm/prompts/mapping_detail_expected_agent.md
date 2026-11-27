@@ -18,7 +18,7 @@ Give `"description": "..."` in place of `description_source` when the descriptio
 
 ## Rules
 
-- `company_name` is the company the posting states. Omit it when the posting states none.
+- `company_name` is the company the posting states. When it states none, infer the employer from the posting's source URL, `$url`, or a job URL in the posting and report that. Omit it when you cannot infer one.
 - Omit a metadata key whose value the posting leaves null or empty.
 - Give pay as null when the posting states no pay amounts.
 - **When one field of the posting holds the whole description, name it and do not transcribe it.** `field` is a JMESPath expression selecting that one string from the posting, and it must never call `markdown` or `unescape`. `html_escaped` is `true` when that field's markup is itself HTML-escaped, so a tag reads `&lt;p&gt;`, and `false` when it is raw HTML or plain text.

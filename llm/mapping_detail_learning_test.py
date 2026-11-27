@@ -24,7 +24,7 @@ _DEFAULT_JMESPATH = {
     "company_name": "company_name",
     "description": "markdown(unescape(content))",
 }
-_STEP5_MESSAGE = "truth agent grounded no title, company or description"
+_STEP5_MESSAGE = "truth agent grounded no title or description"
 
 
 def _stub_model(truth: dict, jmespath_reply: dict | str) -> MagicMock:
@@ -235,7 +235,7 @@ class TestLearnDetailMappingTruthAgentUnreadable(unittest.TestCase):
 
 
 class TestLearnDetailMappingGroundingDefects(unittest.TestCase):
-    """D8: a reply grounding no title, company or description holds the lease."""
+    """A reply grounding no title or description holds the lease."""
 
     _BASE = {
         "title": "Engineer",
@@ -257,10 +257,11 @@ class TestLearnDetailMappingGroundingDefects(unittest.TestCase):
     def test_d8_blank_title(self):
         self._assert_grounds_nothing({**self._BASE, "title": "   "})
 
-    def test_d8_no_company_name(self):
+    def test_no_company_name_is_left_out_of_expected_json(self):
         truth = dict(self._BASE)
         del truth["company_name"]
-        self._assert_grounds_nothing(truth)
+        _, _, _, expected, _, _ = _learn(truth)
+        self.assertNotIn("company_name", expected)
 
     def test_d8_no_description_source_or_description(self):
         truth = dict(self._BASE)
@@ -368,6 +369,30 @@ class TestLearnDetailMappingArtifactSet(unittest.TestCase):
             }
         )
         self.assertFalse(result.wasSuccessful())
+
+
+class TestLearnedMappingWithoutACompanyFailsItsSnapshot(unittest.TestCase):
+    _TRUTH = {
+        "title": "Engineer",
+        "description_source": {"field": "content", "html_escaped": True},
+    }
+    _BASE = {
+        "title": "title",
+        "description": "markdown(unescape(content))",
+    }
+
+    _generated_suite_result = TestLearnDetailMappingArtifactSet._generated_suite_result
+
+    def test_omitted_company_name_key_fails(self):
+        self.assertFalse(self._generated_suite_result(dict(self._BASE)).wasSuccessful())
+
+    def test_a_path_matching_nothing_fails(self):
+        block = {**self._BASE, "company_name": "employer"}
+        self.assertFalse(self._generated_suite_result(block).wasSuccessful())
+
+    def test_a_literal_company_passes(self):
+        block = {**self._BASE, "company_name": "'Acme'"}
+        self.assertTrue(self._generated_suite_result(block).wasSuccessful())
 
 
 if __name__ == "__main__":

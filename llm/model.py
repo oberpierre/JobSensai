@@ -257,7 +257,9 @@ def build_mapping_expected_prompt(mapping_type: str, body: str, url: str) -> str
     )
 
 
-def build_mapping_code_prompt(mapping_type: str, body: str, domains: list[str]) -> str:
+def build_mapping_code_prompt(
+    mapping_type: str, body: str, domains: list[str], url: str
+) -> str:
     """Render the mapping code-agent prompt asking for a ``jmespath`` block.
 
     ``body`` is substituted verbatim, so sizing it is the caller's job.
@@ -268,6 +270,7 @@ def build_mapping_code_prompt(mapping_type: str, body: str, domains: list[str]) 
     return template.safe_substitute(
         mapping_type=mapping_type,
         domains=list(domains),
+        url=url,
         body=body,
         silver_field_definitions=_SILVER_FIELD_DEFINITIONS,
     )
@@ -336,8 +339,10 @@ class LLMModel:
             build_mapping_expected_prompt(mapping_type, body, url)
         )
 
-    def generate_mapping(self, mapping_type: str, body: str, domains: list[str]) -> str:
+    def generate_mapping(
+        self, mapping_type: str, body: str, domains: list[str], url: str
+    ) -> str:
         """Generate the mapping document's ``jmespath`` block."""
         return self.generate_response(
-            build_mapping_code_prompt(mapping_type, body, domains)
+            build_mapping_code_prompt(mapping_type, body, domains, url)
         )

@@ -21,6 +21,7 @@ ruff_test(
         "//llm:worker_run_loop_test",
         "//llm:worker_learning_test",
         "//llm:worker_mapping_dispatch_test",
+        "//llm:worker_detail_company_test",
         "//llm:adapter_files",
         "//llm:adapter_files_naming_test",
         "//llm:learning_errors",

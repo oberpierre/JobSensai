@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 
 from llm.adapter_files import _adapter_names, _mapping_names, staged_paths
 from llm.learning_errors import TruthAgentUnreadable, UnlearnablePage
-from llm.mapping_learning import budget_chars, learn_mapping
+from llm.mapping_learning import budget_chars, company_note, learn_mapping
 from llm.model import LLMModel, extraction_num_ctx, index_num_ctx
 
 logger = logging.getLogger(__name__)
@@ -229,6 +229,7 @@ class LearningTaskRunner:
                 "passed" if passed else "FAILED (left for review)",
             )
 
+            notes = company_note(names) if mapping_type == "detail" else ""
             # Red runs publish too as a draft PR carrying the failure for manual fixing.
             pr_url = self.publisher.publish(
                 basename=names.basename,
@@ -239,6 +240,7 @@ class LearningTaskRunner:
                 model_name=model_name,
                 paths=staged,
                 kind=kind,
+                notes=notes,
             )
             if pr_url:
                 logger.info("Opened PR for %s: %s", names.basename, pr_url)

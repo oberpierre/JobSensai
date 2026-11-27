@@ -406,7 +406,13 @@ class DetailMappingSnapshotTest:
         self.assertIsInstance(self.data, dict)
 
     def test_returns_every_required_field(self):
-        missing = [f for f in self._REQUIRED_FIELDS if f not in self.data]
+        # Blank counts as missing: Silver refuses such a row, and a path matching
+        # nothing yields None rather than dropping the key.
+        missing = [
+            f
+            for f in self._REQUIRED_FIELDS
+            if not isinstance(self.data.get(f), str) or not self.data[f].strip()
+        ]
         self.assertEqual(missing, [], f"dropped required Silver fields: {missing}")
 
     def test_scalar_fields_match(self):

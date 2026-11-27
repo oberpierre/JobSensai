@@ -151,7 +151,7 @@ class TestPromptBuilders(unittest.TestCase):
 
     def test_build_mapping_code_prompt_states_the_reply_shape(self):
         prompt = build_mapping_code_prompt(
-            "index", '{"jobs": ["MARKER_BODY"]}', ["boards.acme.com"]
+            "index", '{"jobs": ["MARKER_BODY"]}', ["boards.acme.com"], "https://u"
         )
         self.assertIn("MARKER_BODY", prompt)
         self.assertIn("boards.acme.com", prompt)
@@ -170,18 +170,25 @@ class TestPromptBuilders(unittest.TestCase):
 
     def test_build_mapping_code_prompt_detail_shape(self):
         prompt = build_mapping_code_prompt(
-            "detail", '{"title": "MARKER"}', ["boards.acme.com"]
+            "detail",
+            '{"title": "MARKER"}',
+            ["boards.acme.com"],
+            "https://boards.acme.com/jobs/7",
         )
         self.assertIn("markdown(", prompt)
         self.assertIn("unescape(", prompt)
-        self.assertIn("never a string literal", prompt)
+        self.assertIn("string literal", prompt)
+        self.assertNotIn("never a string literal", prompt)
+        self.assertIn("https://boards.acme.com/jobs/7", prompt)
+        self.assertIn("`title` and `description` are required", prompt)
+        self.assertNotIn("board's URL", prompt)
         self.assertNotIn("posting_url", prompt)
 
     def test_mapping_prompt_builders_raise_for_an_unknown_type(self):
         with self.assertRaises(ValueError):
             build_mapping_expected_prompt("listing", "{}", "https://acme.com")
         with self.assertRaises(ValueError):
-            build_mapping_code_prompt("listing", "{}", ["acme.com"])
+            build_mapping_code_prompt("listing", "{}", ["acme.com"], "https://u")
 
     @patch("llm.model.OllamaLLM")
     def test_generate_mapping_expected_invokes_llm_once(self, mock_ollama):
@@ -204,7 +211,9 @@ class TestPromptBuilders(unittest.TestCase):
         mock_ollama.return_value = instance
 
         model = LLMModel()
-        out = model.generate_mapping("index", '{"jobs": []}', ["boards.acme.com"])
+        out = model.generate_mapping(
+            "index", '{"jobs": []}', ["boards.acme.com"], "https://u"
+        )
         self.assertEqual(out, '{"jmespath": {"postings": "jobs[]"}}')
         instance.invoke.assert_called_once()
         self.assertIn("boards.acme.com", instance.invoke.call_args[0][0])
@@ -298,7 +307,7 @@ class TestSilverFieldPrompts(unittest.TestCase):
 
     def test_detail_mapping_prompts_carry_the_field_definitions(self):
         expected = build_mapping_expected_prompt("detail", "MARKER", _URL)
-        code = build_mapping_code_prompt("detail", "MARKER", _DOMAINS)
+        code = build_mapping_code_prompt("detail", "MARKER", _DOMAINS, "https://u")
         for prompt in (expected, code):
             self.assertIn(_SILVER_FIELD_DEFINITIONS, prompt)
             self.assertNotIn("$silver_field_definitions", prompt)
@@ -308,7 +317,7 @@ class TestSilverFieldPrompts(unittest.TestCase):
 
     def test_index_mapping_prompts_carry_no_field_definitions(self):
         expected = build_mapping_expected_prompt("index", "MARKER", _URL)
-        code = build_mapping_code_prompt("index", "MARKER", _DOMAINS)
+        code = build_mapping_code_prompt("index", "MARKER", _DOMAINS, "https://u")
         for prompt in (expected, code):
             self.assertNotIn(_SILVER_FIELD_DEFINITIONS, prompt)
             self.assertNotIn("$silver_field_definitions", prompt)
@@ -320,10 +329,10 @@ class TestSilverFieldPrompts(unittest.TestCase):
         self.assertTrue(detail_docs, "no detail.json fixture, so this proves nothing")
 
         detail_example = _example_jmespath(
-            build_mapping_code_prompt("detail", "MARKER", _DOMAINS)
+            build_mapping_code_prompt("detail", "MARKER", _DOMAINS, "https://u")
         )
         index_example = _example_jmespath(
-            build_mapping_code_prompt("index", "MARKER", _DOMAINS)
+            build_mapping_code_prompt("index", "MARKER", _DOMAINS, "https://u")
         )
         checks: list[tuple[str, str, Path, object]] = []
         for path in detail_docs:
@@ -356,7 +365,9 @@ class TestPayPrompts(unittest.TestCase):
             "extraction", "MARKER", "AcmeExtractionAdapter", _DOMAINS, "base"
         )
         self.detail_truth = build_mapping_expected_prompt("detail", "MARKER", _URL)
-        self.detail_code = build_mapping_code_prompt("detail", "MARKER", _DOMAINS)
+        self.detail_code = build_mapping_code_prompt(
+            "detail", "MARKER", _DOMAINS, "https://u"
+        )
 
     def test_definition_names_every_period(self):
         phrase = "period is one of " + ", ".join(PAY_PERIODS[:-1]) + " or "
@@ -376,7 +387,7 @@ class TestPayPrompts(unittest.TestCase):
                 "discovery", "MARKER", "AcmeDiscoveryAdapter", _DOMAINS, "base"
             ),
             build_mapping_expected_prompt("index", "MARKER", _URL),
-            build_mapping_code_prompt("index", "MARKER", _DOMAINS),
+            build_mapping_code_prompt("index", "MARKER", _DOMAINS, "https://u"),
         )
         for prompt in others:
             self.assertNotIn("- pay: ", prompt)
