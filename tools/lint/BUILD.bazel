@@ -37,6 +37,7 @@ ruff_test(
         "//llm:worker_gate_test",
         "//scraper:main",
         "//scraper:main_test",
+        "//scraper:settings_test",
         "//scraper:scraper_lib",
         "//scraper:worker",
         "//scraper:worker_test",
