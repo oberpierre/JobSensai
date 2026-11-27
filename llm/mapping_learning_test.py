@@ -196,6 +196,10 @@ class TestLearnMapping(unittest.TestCase):
         code_body = model.generate_mapping.call_args.args[1]
         self.assertEqual(truth_body, code_body)
         self.assertLessEqual(len(truth_body), 1024)
+        # Both agents are told the response was cut, so neither reads the count
+        # of postings it shows as the page size.
+        self.assertTrue(model.generate_mapping_expected.call_args.args[3])
+        self.assertTrue(model.generate_mapping.call_args.args[4])
 
     def test_written_index_fixture_is_within_the_budget(self):
         # Differential proof: a trimmer that returns the document untouched would
@@ -326,6 +330,171 @@ class TestLearnMappingArtifactSet(unittest.TestCase):
             {"postings": "jobs[]", "posting_url": "absolute_url", "extra": "nope"}
         )
         self.assertFalse(result.wasSuccessful())
+
+
+_PAGED_URL = "https://jobs.acme.com/api/search?start=0"
+_PAGED_DOCUMENT = {
+    "data": {
+        "positions": [
+            {"id": 1, "positionUrl": "/careers/job/1"},
+            {"id": 2, "positionUrl": "/careers/job/2"},
+        ]
+    }
+}
+_DETAILS_PREFIX = "https://jobs.acme.com/api/details?id="
+_PAGED_CONTENT_URLS = {
+    "https://jobs.acme.com/careers/job/1": f"{_DETAILS_PREFIX}1",
+    "https://jobs.acme.com/careers/job/2": f"{_DETAILS_PREFIX}2",
+}
+_PAGED_NEXT_PAGE = "https://jobs.acme.com/api/search?start=2"
+_PAGINATION = {
+    "param": "start",
+    "offset": "to_number(request_param('start'))",
+    "step": "length(data.positions)",
+}
+
+
+def _paged_model(content_url: str, pagination: dict) -> MagicMock:
+    model = _stub_model(
+        list(_PAGED_CONTENT_URLS),
+        {
+            "jmespath": {
+                "postings": "data.positions[]",
+                "posting_url": "positionUrl",
+                "content_url": content_url,
+            },
+            "pagination": pagination,
+        },
+    )
+    model.generate_mapping_expected.return_value = json.dumps(
+        {
+            "job_links": list(_PAGED_CONTENT_URLS),
+            "content_urls": _PAGED_CONTENT_URLS,
+            "next_page_url": _PAGED_NEXT_PAGE,
+        }
+    )
+    return model
+
+
+_CORRECT_CONTENT_URL = f"join('', ['{_DETAILS_PREFIX}', to_string(id)])"
+
+
+class TestLearnedIndexMappingPinsContentUrlAndNextPage(unittest.TestCase):
+    def test_learned_index_mapping_pins_content_url_and_next_page(self):
+        model = _paged_model(_CORRECT_CONTENT_URL, _PAGINATION)
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch("llm.adapter_files._ADAPTERS_DIR", Path(tmp)),
+        ):
+            names, _ = learn_mapping(
+                model, "jobs.acme.com", _PAGED_URL, _PAGED_DOCUMENT, "index"
+            )
+            expected = json.loads(
+                (Path(tmp) / "fixtures" / names.basename / "expected.json").read_text()
+            )
+            mapping_doc = json.loads(
+                (Path(tmp) / "mappings" / f"{names.basename}.json").read_text()
+            )
+
+        self.assertEqual(expected["content_urls"], _PAGED_CONTENT_URLS)
+        self.assertEqual(expected["next_page_url"], _PAGED_NEXT_PAGE)
+        self.assertEqual(mapping_doc["jmespath"]["content_url"], _CORRECT_CONTENT_URL)
+        self.assertEqual(mapping_doc["pagination"], _PAGINATION)
+        self.assertTrue(
+            _run_generated_suite(model, _PAGED_DOCUMENT, _PAGED_URL).wasSuccessful()
+        )
+
+    def test_the_code_agent_is_given_the_request_url(self):
+        model = _paged_model(_CORRECT_CONTENT_URL, _PAGINATION)
+        _run_generated_suite(model, _PAGED_DOCUMENT, _PAGED_URL)
+        self.assertEqual(model.generate_mapping.call_args.args[3], _PAGED_URL)
+        # Nothing was cut, so neither agent is told otherwise.
+        self.assertFalse(model.generate_mapping.call_args.args[4])
+        self.assertFalse(model.generate_mapping_expected.call_args.args[3])
+
+    def test_a_wrong_content_url_fails_the_generated_suite(self):
+        wrong = f"join('', ['{_DETAILS_PREFIX}', to_string(id), 'x'])"
+        model = _paged_model(wrong, _PAGINATION)
+        result = _run_generated_suite(model, _PAGED_DOCUMENT, _PAGED_URL)
+        self.assertFalse(result.wasSuccessful())
+
+    def test_a_wrong_pagination_fails_the_generated_suite(self):
+        model = _paged_model(_CORRECT_CONTENT_URL, {**_PAGINATION, "step": "`5`"})
+        result = _run_generated_suite(model, _PAGED_DOCUMENT, _PAGED_URL)
+        self.assertFalse(result.wasSuccessful())
+
+    def test_a_malformed_truth_field_is_logged_and_dropped(self):
+        model = _paged_model(_CORRECT_CONTENT_URL, _PAGINATION)
+        model.generate_mapping_expected.return_value = json.dumps(
+            {
+                "job_links": list(_PAGED_CONTENT_URLS),
+                "content_urls": ["not", "a", "mapping"],
+                "next_page_url": 2,
+            }
+        )
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch("llm.adapter_files._ADAPTERS_DIR", Path(tmp)),
+            self.assertLogs("llm.mapping_learning", level="WARNING") as logs,
+        ):
+            names, _ = learn_mapping(
+                model, "jobs.acme.com", _PAGED_URL, _PAGED_DOCUMENT, "index"
+            )
+            expected = json.loads(
+                (Path(tmp) / "fixtures" / names.basename / "expected.json").read_text()
+            )
+        self.assertNotIn("content_urls", expected)
+        self.assertNotIn("next_page_url", expected)
+        joined = "\n".join(logs.output)
+        self.assertIn("content_urls", joined)
+        self.assertIn("next_page_url", joined)
+
+    def test_a_content_urls_dict_with_a_bad_entry_is_logged_and_dropped(self):
+        first = next(iter(_PAGED_CONTENT_URLS))
+        for bad in (
+            {**_PAGED_CONTENT_URLS, first: 5},
+            {**_PAGED_CONTENT_URLS, first: ""},
+            {**_PAGED_CONTENT_URLS, "https://jobs.acme.com/careers/job/9": "x"},
+        ):
+            with self.subTest(bad=bad):
+                model = _paged_model(_CORRECT_CONTENT_URL, _PAGINATION)
+                model.generate_mapping_expected.return_value = json.dumps(
+                    {"job_links": list(_PAGED_CONTENT_URLS), "content_urls": bad}
+                )
+                with (
+                    tempfile.TemporaryDirectory() as tmp,
+                    patch("llm.adapter_files._ADAPTERS_DIR", Path(tmp)),
+                    self.assertLogs("llm.mapping_learning", level="WARNING") as logs,
+                ):
+                    names, _ = learn_mapping(
+                        model, "jobs.acme.com", _PAGED_URL, _PAGED_DOCUMENT, "index"
+                    )
+                    expected = json.loads(
+                        (
+                            Path(tmp) / "fixtures" / names.basename / "expected.json"
+                        ).read_text()
+                    )
+                self.assertNotIn("content_urls", expected)
+                self.assertIn("content_urls", "\n".join(logs.output))
+
+    def test_an_unstated_content_url_is_not_written_to_the_snapshot(self):
+        model = _stub_model(
+            ["https://acme.com/jobs/1"],
+            {"jmespath": {"postings": "jobs[]", "posting_url": "absolute_url"}},
+        )
+        document = {"jobs": [{"id": 1, "absolute_url": "https://acme.com/jobs/1"}]}
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch("llm.adapter_files._ADAPTERS_DIR", Path(tmp)),
+        ):
+            names, _ = learn_mapping(
+                model, "acme.com", "https://acme.com/api/jobs", document, "index"
+            )
+            expected = json.loads(
+                (Path(tmp) / "fixtures" / names.basename / "expected.json").read_text()
+            )
+        self.assertNotIn("content_urls", expected)
+        self.assertNotIn("next_page_url", expected)
 
 
 if __name__ == "__main__":

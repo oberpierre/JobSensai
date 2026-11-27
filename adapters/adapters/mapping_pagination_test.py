@@ -38,6 +38,13 @@ class NextPageUrlTest(unittest.TestCase):
 
         self.assertEqual(url, "https://api.example.com/jobs?q=a&start=2")
 
+    def test_a_first_page_without_the_parameter_gets_it_appended_last(self):
+        url = MappedIndex(_PAGED).next_page_url(
+            {"jobs": [{}, {}, {}]}, "https://api.example.com/jobs?z=1&q=a%20b"
+        )
+
+        self.assertEqual(url, "https://api.example.com/jobs?z=1&q=a%20b&start=3")
+
     def test_every_copy_of_the_parameter_is_replaced_by_exactly_one(self):
         url = MappedIndex(_PAGED).next_page_url(
             {"jobs": [{}, {}]}, "https://api.example.com/jobs?start=1&q=a&start=5"

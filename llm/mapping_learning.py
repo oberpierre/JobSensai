@@ -9,6 +9,7 @@ import copy
 import html
 import json
 import logging
+from urllib.parse import urlsplit
 
 import jmespath
 
@@ -113,6 +114,7 @@ def _write_generated_mapping_document(
     domain: str,
     url: str,
     text: str,
+    trimmed: bool = False,
 ) -> None:
     """Ask the code agent for the `jmespath` block and write the finished document.
 
@@ -120,7 +122,7 @@ def _write_generated_mapping_document(
     version/type/domains rather than trust what the model returned for them, since
     an invented hostname would otherwise produce a document that routes nothing.
     """
-    code_reply = model.generate_mapping(mapping_type, text, [domain], url)
+    code_reply = model.generate_mapping(mapping_type, text, [domain], url, trimmed)
     parsed_code = parse_json_object(strip_code_fences(code_reply))
     if parsed_code == {}:
         # A reviewer's question is what the model produced, not what could be
@@ -136,14 +138,41 @@ def _write_generated_mapping_document(
     _write_mapping(names, json.dumps(document_out, indent=2))
 
 
+def _is_stated(value: object, kind: type, field: str, names: MappingNames) -> bool:
+    """Whether the truth agent stated *field*, warning when it stated it malformed."""
+    if value is None or value == kind():
+        return False
+    if isinstance(value, kind):
+        return True
+    logger.warning(
+        "Dropped %s from the truth agent for %s: expected %s, got %r",
+        field,
+        names.basename,
+        kind.__name__,
+        value,
+    )
+    return False
+
+
+def _content_urls_problem(content_urls: dict, job_links: list) -> str | None:
+    """Name the first entry that is not a job link mapped to a non-empty string."""
+    for key, value in content_urls.items():
+        if key not in job_links:
+            return f"{key!r} is not one of the job links"
+        if not isinstance(value, str) or not value:
+            return f"the content URL of {key!r} is {value!r}"
+    return None
+
+
 def _learn_index_mapping(
     model: LLMModel, domain: str, url: str, document: dict | list
 ) -> tuple[MappingNames, str]:
     names = _mapping_names(domain, "index")
     _trimmed, trimmed_text = _trim_to_budget(document, budget_chars("index"))
+    was_trimmed = trimmed_text != json.dumps(document, indent=2)
 
     truth = parse_json_object(
-        model.generate_mapping_expected("index", trimmed_text, url)
+        model.generate_mapping_expected("index", trimmed_text, url, was_trimmed)
     )
     if truth == {}:
         raise TruthAgentUnreadable("truth agent reply could not be parsed")
@@ -153,10 +182,26 @@ def _learn_index_mapping(
     # Required by IndexMappingSnapshotTest as the urljoin base a relative
     # posting address resolves against.
     expected = {"url": url, "job_links": job_links}
+    content_urls = truth.get("content_urls")
+    if _is_stated(content_urls, dict, "content_urls", names):
+        problem = _content_urls_problem(content_urls, job_links)
+        if problem is None:
+            expected["content_urls"] = content_urls
+        else:
+            logger.warning(
+                "Dropped content_urls from the truth agent for %s: %s",
+                names.basename,
+                problem,
+            )
+    next_page_url = truth.get("next_page_url")
+    if _is_stated(next_page_url, str, "next_page_url", names):
+        expected["next_page_url"] = next_page_url
     _write_mapping_snapshot(
         names, "index.json", trimmed_text, expected, "IndexMappingSnapshotTest"
     )
-    _write_generated_mapping_document(names, model, "index", domain, url, trimmed_text)
+    _write_generated_mapping_document(
+        names, model, "index", domain, url, trimmed_text, was_trimmed
+    )
     return names, model.model_name
 
 
@@ -324,6 +369,44 @@ def company_note(names: MappingNames) -> str:
     return (
         f"The mapping states the company as the literal `{node['value']}` rather than "
         "reading it from the posting. Check it names the employer before merging."
+    )
+
+
+def content_url_note(names: MappingNames) -> str:
+    """What a reviewer must check about the content URLs the truth agent stated.
+
+    A content URL counts as read from the response only when its absolute form, or
+    its path and query, appears verbatim in the fixture the agents saw. Any other
+    was built from a template and an id, which two agents can guess identically
+    wrong while the snapshot stays green.
+    """
+    fixtures = adapter_files._ADAPTERS_DIR / "fixtures" / names.basename
+    try:
+        content_urls = json.loads((fixtures / "expected.json").read_text()).get(
+            "content_urls"
+        )
+        if not content_urls:
+            return ""
+        body = (fixtures / "index.json").read_text()
+    except (OSError, ValueError, AttributeError) as exc:
+        logger.error("Could not check the content URLs of %s: %s", names.basename, exc)
+        return (
+            "The mapping's content URLs could not be checked, so verify by hand "
+            f"that they address each posting's content ({exc})."
+        )
+    inferred = []
+    for content_url in content_urls.values():
+        parts = urlsplit(content_url)
+        path_and_query = parts.path + (f"?{parts.query}" if parts.query else "")
+        if content_url not in body and not (path_and_query and path_and_query in body):
+            inferred.append(content_url)
+    if not inferred:
+        return ""
+    listed = ", ".join(f"`{url}`" for url in inferred)
+    return (
+        f"The truth agent inferred the content URLs {listed} rather than reading "
+        "them from the response. Check each addresses the posting's content before "
+        "merging."
     )
 
 

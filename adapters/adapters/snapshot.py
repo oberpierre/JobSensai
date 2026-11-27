@@ -280,7 +280,8 @@ class IndexMappingSnapshotTest:
     Combine with ``unittest.TestCase``. Subclasses set ``basename``, from which both
     the fixture directory and the mapping document path are derived. Fixtures live at
     ``<test dir>/fixtures/<basename>/`` as ``index.json`` (the captured response,
-    parsed) and ``expected.json`` (``{"url", "job_links"}``); the mapping document
+    parsed) and ``expected.json`` (``{"url", "job_links"}``, plus ``content_urls`` and
+    ``next_page_url`` where the response states them); the mapping document
     lives at ``<test dir>/mappings/<basename>.json``.
     """
 
@@ -323,6 +324,20 @@ class IndexMappingSnapshotTest:
             expected,
             f"job links — missing: {sorted(expected - found)}; "
             f"extra: {sorted(found - expected)}",
+        )
+
+    def test_content_urls_match_snapshot(self):
+        refs = self.mapping.references(self.document, self.snapshot["url"])
+        found = {ref.url: ref.content_url for ref in refs if ref.content_url}
+        expected = self.snapshot.get("content_urls", {})
+        self.assertEqual(found, expected, f"{self.basename}: content URLs differ")
+
+    def test_next_page_matches_snapshot(self):
+        found = self.mapping.next_page_url(self.document, self.snapshot["url"])
+        self.assertEqual(
+            found,
+            self.snapshot.get("next_page_url"),
+            f"{self.basename}: next page differs",
         )
 
     def test_reference_documents_come_from_the_response(self):

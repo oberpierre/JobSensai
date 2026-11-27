@@ -142,6 +142,56 @@ class TestUnsetBasename(unittest.TestCase):
         )
 
 
+_PAGED_MAPPING = {
+    **_BASE_INDEX_MAPPING,
+    "jmespath": {
+        **_BASE_INDEX_MAPPING["jmespath"],
+        "content_url": "join('', ['https://example.com/api/', to_string(id)])",
+    },
+    "pagination": {"param": "start", "offset": "`0`", "step": "length(jobs)"},
+}
+_PAGED_RESPONSE = {"jobs": [{"id": 7, "absolute_url": "https://example.com/jobs/7"}]}
+_PAGED_SNAPSHOT = {
+    "url": "https://example.com/api/search?start=0",
+    "job_links": ["https://example.com/jobs/7"],
+    "content_urls": {"https://example.com/jobs/7": "https://example.com/api/7"},
+    "next_page_url": "https://example.com/api/search?start=1",
+}
+
+
+class TestIndexMappingSnapshotPinsContentAndPaging(unittest.TestCase):
+    def _run_case(self, mapping: dict, snapshot: dict) -> unittest.TestResult:
+        with tempfile.TemporaryDirectory() as tmp:
+            case = _index_case(Path(tmp), "paged", mapping, _PAGED_RESPONSE, snapshot)
+            return _run(case)
+
+    def test_passes_when_content_urls_and_next_page_match(self):
+        result = self._run_case(_PAGED_MAPPING, _PAGED_SNAPSHOT)
+        self.assertTrue(result.wasSuccessful(), result.failures or result.errors)
+
+    def test_fails_when_content_url_differs(self):
+        snapshot = {
+            **_PAGED_SNAPSHOT,
+            "content_urls": {"https://example.com/jobs/7": "https://example.com/x/7"},
+        }
+        self.assertFalse(self._run_case(_PAGED_MAPPING, snapshot).wasSuccessful())
+
+    def test_fails_when_mapping_declares_a_content_url_the_snapshot_never_stated(self):
+        snapshot = {k: v for k, v in _PAGED_SNAPSHOT.items() if k != "content_urls"}
+        self.assertFalse(self._run_case(_PAGED_MAPPING, snapshot).wasSuccessful())
+
+    def test_fails_when_next_page_differs(self):
+        snapshot = {
+            **_PAGED_SNAPSHOT,
+            "next_page_url": "https://example.com/api/search?start=2",
+        }
+        self.assertFalse(self._run_case(_PAGED_MAPPING, snapshot).wasSuccessful())
+
+    def test_fails_when_mapping_pages_but_the_snapshot_states_no_next_page(self):
+        snapshot = {k: v for k, v in _PAGED_SNAPSHOT.items() if k != "next_page_url"}
+        self.assertFalse(self._run_case(_PAGED_MAPPING, snapshot).wasSuccessful())
+
+
 class TestIndexMappingSnapshotTest(unittest.TestCase):
     def test_passes_when_mapping_reproduces_snapshot(self):
         response = {
