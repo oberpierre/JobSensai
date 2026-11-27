@@ -277,6 +277,32 @@ class TestLearnMappingUnreadableCodeReply(unittest.TestCase):
         self.assertEqual(written, "not json at all")
 
 
+def _run_generated_suite(
+    model: MagicMock, document: dict, url: str = "https://acme.com/api/jobs"
+) -> unittest.TestResult:
+    """Learn an index mapping into a temp directory, then run the test it wrote."""
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        patch("llm.adapter_files._ADAPTERS_DIR", Path(tmp)),
+    ):
+        names, _ = learn_mapping(model, "acme.com", url, document, "index")
+        test_path = Path(tmp) / f"{names.basename}_test.py"
+        module_name = f"generated_{names.basename}_test"
+        spec = importlib.util.spec_from_file_location(module_name, test_path)
+        module = importlib.util.module_from_spec(spec)
+        # Registered before exec: IndexMappingSnapshotTest resolves its
+        # fixture directory with inspect.getfile(type(self)), which raises
+        # for a class whose module was never registered in sys.modules.
+        sys.modules[module_name] = module
+        try:
+            spec.loader.exec_module(module)
+            test_class = getattr(module, names.test_class)
+            suite = unittest.TestLoader().loadTestsFromTestCase(test_class)
+            return unittest.TextTestRunner(stream=io.StringIO()).run(suite)
+        finally:
+            del sys.modules[module_name]
+
+
 class TestLearnMappingArtifactSet(unittest.TestCase):
     """Grades the artifact set rather than a writer: every other case in this
     module mutates a value, so a template naming `fixture_dir` instead of
@@ -287,30 +313,7 @@ class TestLearnMappingArtifactSet(unittest.TestCase):
     def _generated_suite_result(self, jmespath_block: dict) -> unittest.TestResult:
         model = _stub_model(["https://acme.com/jobs/1"], {"jmespath": jmespath_block})
         document = {"jobs": [{"id": 1, "absolute_url": "https://acme.com/jobs/1"}]}
-
-        with (
-            tempfile.TemporaryDirectory() as tmp,
-            patch("llm.adapter_files._ADAPTERS_DIR", Path(tmp)),
-        ):
-            names, _ = learn_mapping(
-                model, "acme.com", "https://acme.com/api/jobs", document, "index"
-            )
-            test_path = Path(tmp) / f"{names.basename}_test.py"
-            module_name = f"generated_{names.basename}_test"
-            spec = importlib.util.spec_from_file_location(module_name, test_path)
-            module = importlib.util.module_from_spec(spec)
-            # Registered before exec: IndexMappingSnapshotTest resolves its
-            # fixture directory with inspect.getfile(type(self)), which raises
-            # for a class whose module was never registered in sys.modules.
-            sys.modules[module_name] = module
-            try:
-                spec.loader.exec_module(module)
-                test_class = getattr(module, names.test_class)
-                suite = unittest.TestLoader().loadTestsFromTestCase(test_class)
-                result = unittest.TextTestRunner(stream=io.StringIO()).run(suite)
-            finally:
-                del sys.modules[module_name]
-        return result
+        return _run_generated_suite(model, document)
 
     def test_generated_suite_passes_for_a_correct_mapping(self):
         result = self._generated_suite_result(
