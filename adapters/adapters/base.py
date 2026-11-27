@@ -47,7 +47,10 @@ class PostingRef:
     """One posting the index stage found."""
 
     url: str  # canonical URL, and the posting's identity in Bronze
-    document: dict | list | None  # the posting in hand, or None when it must be fetched
+    # The posting in hand, or None. It is stored as is only when `content_url` is None.
+    document: dict | list | None
+    # Where the posting is fetched from when set, its document serving only filters.
+    content_url: str | None = None
 
 
 class IndexMapping(ABC):
@@ -60,12 +63,11 @@ class IndexMapping(ABC):
 
     domains: list[str] = []
 
-    def fetch_url(self, start_url: str) -> str:
+    def request_url(self, start_url: str) -> str:
         """Return *start_url* with every ``filter.``-prefixed parameter removed.
 
-        Concrete rather than abstract: the spider needs this before it has looked up
-        a mapping, and an abstract method would make every escape-hatch mapping
-        responsible for remembering the convention on its own.
+        Concrete rather than abstract, so no escape-hatch mapping has to remember
+        the convention on its own.
         """
         return filters.strip_filter_params(start_url)
 

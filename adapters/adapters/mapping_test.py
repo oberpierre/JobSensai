@@ -122,18 +122,34 @@ class MappedIndexTest(unittest.TestCase):
             ],
         )
 
+    def test_content_url_is_resolved_against_the_start_url(self):
+        mapping = MappedIndex(
+            {
+                **_INDEX_DOCUMENT,
+                "jmespath": {
+                    **_INDEX_DOCUMENT["jmespath"],
+                    "content_url": "join('', ['/detail/', to_string(id)])",
+                },
+            }
+        )
+        refs = mapping.references(
+            {"jobs": [{"absolute_url": "https://x.example/1", "id": 7}]},
+            "https://boards-api.example.com/jobs",
+        )
+        self.assertEqual(refs[0].content_url, "https://boards-api.example.com/detail/7")
+
     def test_references_on_an_empty_response_is_an_empty_list(self):
         refs = self.mapping.references(
             {"jobs": []}, "https://boards-api.example.com/jobs"
         )
         self.assertEqual(refs, [])
 
-    def test_fetch_url_strips_filter_prefixed_params_only(self):
+    def test_request_url_strips_filter_prefixed_params_only(self):
         start_url = (
             "https://boards-api.example.com/jobs"
             "?filter.offices%5B%5D.name=Berlin&content=true"
         )
-        fetched = self.mapping.fetch_url(start_url)
+        fetched = self.mapping.request_url(start_url)
         self.assertEqual(fetched, "https://boards-api.example.com/jobs?content=true")
 
 

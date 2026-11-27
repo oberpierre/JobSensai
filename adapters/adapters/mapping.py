@@ -2,7 +2,8 @@
 
 A document declares `version` (must be 1), `type` (`index` or `detail`), a non-empty
 `domains` list and a `jmespath` block of one expression string per key: `postings` and
-`posting_url` for an index document, a subset of the Silver schema for a detail one. The
+`posting_url`, plus an optional `content_url`, for an index document, a subset of the
+Silver schema for a detail one. The
 declared `type` selects which of those two key vocabularies the block is checked
 against, rather than the keys themselves selecting the type. Every expression is
 compiled once at construction, so a typo in a document fails loudly there rather
@@ -40,8 +41,9 @@ _SILVER_SCHEMA_KEYS = frozenset(
     }
 )
 
-# The two jmespath keys an index document may declare.
-_INDEX_JMESPATH_KEYS = frozenset({"postings", "posting_url"})
+# The jmespath keys an index document may declare, content_url being optional.
+_INDEX_JMESPATH_KEYS = frozenset({"postings", "posting_url", "content_url"})
+_INDEX_REQUIRED_KEYS = frozenset({"postings", "posting_url"})
 
 _TOP_LEVEL_KEYS = frozenset({"version", "type", "domains", "jmespath"})
 
@@ -196,9 +198,27 @@ class MappedIndex(IndexMapping):
         _validate_type(document, _KIND_INDEX)
         self.domains: list[str] = _validate_domains(document)
         self._compiled = _compile_jmespath_block(document, _INDEX_JMESPATH_KEYS)
-        missing = _INDEX_JMESPATH_KEYS - self._compiled.keys()
+        missing = _INDEX_REQUIRED_KEYS - self._compiled.keys()
         if missing:
             raise MappingError(f"index document missing key(s): {sorted(missing)}")
+
+    def _resolve_url(self, key: str, element: Any, start_url: str) -> str:
+        """Evaluate the *key* expression on *element* into an absolute URL.
+
+        Raises ValueError, naming the key, when it gives no usable address.
+        """
+        try:
+            value = self._compiled[key].search(element, options=_OPTIONS)
+        except jmespath.exceptions.JMESPathError as exc:
+            raise ValueError(f"{key} expression raised: {exc}") from exc
+        if not isinstance(value, str) or not value:
+            raise ValueError(f"{key} resolved to {value!r}, not a non-empty string")
+        try:
+            return urljoin(start_url, value)
+        except ValueError as exc:
+            raise ValueError(
+                f"{key} {value!r} did not resolve to a URL: {exc}"
+            ) from exc
 
     def references(self, document: dict | list, start_url: str) -> list[PostingRef]:
         try:
@@ -213,40 +233,34 @@ class MappedIndex(IndexMapping):
                 type(postings).__name__,
             )
             return []
-        posting_url_expr = self._compiled["posting_url"]
         refs = []
         for element in postings:
-            # One posting's surprise (a raise, or a shape posting_url can't resolve
-            # into an identity) is never evidence about the rest of the response.
+            # One posting's surprise (a raise, or a shape a URL expression can't resolve
+            # into an address) is never evidence about the rest of the response.
             try:
-                url = posting_url_expr.search(element, options=_OPTIONS)
-            except jmespath.exceptions.JMESPathError as exc:
-                logger.error(
-                    "posting_url expression raised for a posting from %s: %s",
-                    start_url,
-                    exc,
-                )
-                continue
-            if not isinstance(url, str) or not url:
-                logger.error(
-                    "posting_url expression resolved to %r, not a non-empty string,"
-                    " for a posting from %s",
-                    url,
-                    start_url,
-                )
+                resolved_url = self._resolve_url("posting_url", element, start_url)
+            except ValueError as exc:
+                logger.error("Skipping a posting from %s: %s", start_url, exc)
                 continue
             try:
-                resolved_url = urljoin(start_url, url)
+                content_url = (
+                    self._resolve_url("content_url", element, start_url)
+                    if "content_url" in self._compiled
+                    else None
+                )
             except ValueError as exc:
                 logger.error(
-                    "posting_url %r for a posting from %s did not resolve to a URL: %s",
-                    url,
-                    start_url,
-                    exc,
+                    "Skipping the posting %s from %s: %s", resolved_url, start_url, exc
                 )
                 continue
             posting_document = element if isinstance(element, (dict, list)) else None
-            refs.append(PostingRef(url=resolved_url, document=posting_document))
+            refs.append(
+                PostingRef(
+                    url=resolved_url,
+                    document=posting_document,
+                    content_url=content_url,
+                )
+            )
         return refs
 
 

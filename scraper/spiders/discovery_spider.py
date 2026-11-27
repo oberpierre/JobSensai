@@ -236,7 +236,14 @@ class DiscoverySpider(BaseJobSpider):
             return
 
         for ref in refs:
-            if ref.document is None:
+            if ref.content_url is not None:
+                if ref.document is None or id(ref) in kept_ids:
+                    yield response.follow(
+                        ref.content_url,
+                        callback=self.parse_job,
+                        meta={"start_url_id": start_url_id, "posting_url": ref.url},
+                    )
+            elif ref.document is None:
                 yield response.follow(
                     ref.url,
                     callback=self.parse_job,
@@ -299,7 +306,7 @@ class DiscoverySpider(BaseJobSpider):
         # title = response.css('h1.job-title::text').get()
 
         item = self.create_item(
-            url=response.url,
+            url=response.meta.get("posting_url", response.url),
             content=html_content,
             start_url_id=response.meta.get("start_url_id"),
             source_url=response.url,

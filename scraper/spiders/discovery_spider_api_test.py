@@ -308,6 +308,85 @@ class TestMappingLearningTrigger(ParseApiTestCase):
         self.assertTrue(any("api.example.com" in r.getMessage() for r in logs.records))
 
 
+class TestParseApiContentUrl(ParseApiTestCase):
+    def setUp(self):
+        super().setUp()
+        self.mapping = MappedIndex(
+            {
+                **_SIMPLE_INDEX_DOCUMENT,
+                "jmespath": {
+                    **_SIMPLE_INDEX_DOCUMENT["jmespath"],
+                    "content_url": (
+                        "join('', ['https://api.example.com/detail?id=',"
+                        " to_string(id)])"
+                    ),
+                },
+            }
+        )
+
+    def test_posting_is_fetched_from_its_content_url(self):
+        jobs = [
+            {"url": "https://x.example/1", "id": 1, "city": "Berlin"},
+            {"url": "https://x.example/2", "id": 2, "city": "Paris"},
+        ]
+        response = self._response(
+            jobs, stored_url="https://api.example.com/jobs?filter.city=Berlin"
+        )
+
+        requests = list(self.spider.parse_api(response))
+
+        self.assertEqual(len(requests), 1)
+        self.assertIsInstance(requests[0], Request)
+        self.assertEqual(requests[0].url, "https://api.example.com/detail?id=1")
+        self.assertEqual(requests[0].callback, self.spider.parse_job)
+
+        detail = _api_response(
+            requests[0].url,
+            b'{"description": "x"}',
+            headers={"Content-Type": "application/json"},
+            meta=requests[0].meta,
+        )
+        (item,) = list(self.spider.parse_job(detail))
+
+        self.assertEqual(item["url"], "https://x.example/1")
+        self.assertEqual(item["source_url"], "https://api.example.com/detail?id=1")
+        self.assertEqual(item["raw_content"], '{"description": "x"}')
+
+    def test_posting_whose_content_url_does_not_resolve_is_skipped_with_an_error(
+        self,
+    ):
+        self.spider.registry.get_index_mapping = lambda url: MappedIndex(
+            {
+                **_SIMPLE_INDEX_DOCUMENT,
+                "jmespath": {
+                    **_SIMPLE_INDEX_DOCUMENT["jmespath"],
+                    "content_url": "detail",
+                },
+            }
+        )
+        jobs = [
+            {"url": "https://x.example/1", "detail": "https://api.example.com/d/1"},
+            {"url": "https://x.example/2"},
+            {"url": "https://x.example/3", "detail": 3},
+            {"url": "https://x.example/4", "detail": "https://api.example.com/d/4"},
+        ]
+        response = self._response(jobs)
+
+        with self.assertLogs("adapters.adapters.mapping", level=logging.ERROR) as logs:
+            requests = list(self.spider.parse_api(response))
+
+        self.assertEqual(
+            [r.url for r in requests],
+            [
+                "https://api.example.com/d/1",
+                "https://api.example.com/d/4",
+            ],
+        )
+        messages = " ".join(r.getMessage() for r in logs.records)
+        self.assertIn("x.example/2", messages)
+        self.assertIn("x.example/3", messages)
+
+
 class TestParseApiFilters(ParseApiTestCase):
     def _response_with_filter(self, jobs, filter_qs):
         stored_url = f"https://api.example.com/jobs?{filter_qs}"

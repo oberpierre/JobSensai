@@ -17,7 +17,7 @@ class _StubIndexMapping(IndexMapping):
 
     domains = ["stub-index.example.com"]
 
-    def fetch_url(self, start_url: str) -> str:
+    def request_url(self, start_url: str) -> str:
         return start_url
 
     def references(self, document: dict, start_url: str) -> list:
