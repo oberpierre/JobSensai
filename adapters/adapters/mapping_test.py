@@ -144,14 +144,6 @@ class MappedIndexTest(unittest.TestCase):
         )
         self.assertEqual(refs, [])
 
-    def test_request_url_strips_filter_prefixed_params_only(self):
-        start_url = (
-            "https://boards-api.example.com/jobs"
-            "?filter.offices%5B%5D.name=Berlin&content=true"
-        )
-        fetched = self.mapping.request_url(start_url)
-        self.assertEqual(fetched, "https://boards-api.example.com/jobs?content=true")
-
 
 class ConstructionRejectionTest(unittest.TestCase):
     """Each rejection is a distinct construction-time gate, proven separately."""

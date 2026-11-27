@@ -1,8 +1,6 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
-from adapters.adapters import filters
-
 
 class DiscoveryAdapter(ABC):
     """Abstract base class for job discovery (finding links)."""
@@ -62,14 +60,6 @@ class IndexMapping(ABC):
     """
 
     domains: list[str] = []
-
-    def request_url(self, start_url: str) -> str:
-        """Return *start_url* with every ``filter.``-prefixed parameter removed.
-
-        Concrete rather than abstract, so no escape-hatch mapping has to remember
-        the convention on its own.
-        """
-        return filters.strip_filter_params(start_url)
 
     @abstractmethod
     def references(self, document: dict | list, start_url: str) -> list[PostingRef]:
