@@ -352,6 +352,33 @@ class TestParseApiContentUrl(ParseApiTestCase):
         self.assertEqual(item["source_url"], "https://api.example.com/detail?id=1")
         self.assertEqual(item["raw_content"], '{"description": "x"}')
 
+    def test_bare_id_element_with_a_content_url_is_fetched_unfiltered(self):
+        self.spider.registry.get_index_mapping = lambda url: MappedIndex(
+            {
+                **_SIMPLE_INDEX_DOCUMENT,
+                "jmespath": {
+                    "postings": "jobs[]",
+                    "posting_url": "join('', ['https://x.example/', @])",
+                    "content_url": "join('', ['https://api.example.com/detail/', @])",
+                },
+            }
+        )
+        response = self._response(
+            ["1234", "1345"],
+            stored_url="https://api.example.com/jobs?filter.city=Berlin",
+        )
+
+        requests = list(self.spider.parse_api(response))
+
+        self.assertEqual(
+            [r.url for r in requests],
+            [
+                "https://api.example.com/detail/1234",
+                "https://api.example.com/detail/1345",
+            ],
+        )
+        self.assertEqual(requests[0].meta["posting_url"], "https://x.example/1234")
+
     def test_posting_whose_content_url_does_not_resolve_is_skipped_with_an_error(
         self,
     ):
