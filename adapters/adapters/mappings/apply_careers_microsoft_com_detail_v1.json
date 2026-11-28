@@ -1,0 +1,16 @@
+{
+  "jmespath": {
+    "title": "data.name",
+    "company_name": "'Microsoft'",
+    "employment_type": "data.efcustomTextEmploymentType[0]",
+    "locations": "data.locations",
+    "categories": "data.efcustomTextTaDisciplineName",
+    "description": "markdown(unescape(data.jobDescription))",
+    "metadata": "{work_arrangement: data.workLocationOption, role_type: data.efcustomTextRoletype[0], work_site: data.efcustomTextWorkSite[0], required_travel: data.efcustomTextRequiredTravel[0]}"
+  },
+  "version": 1,
+  "type": "detail",
+  "domains": [
+    "apply.careers.microsoft.com"
+  ]
+}
