@@ -1,0 +1,16 @@
+{
+  "jmespath": {
+    "postings": "data.positions[]",
+    "posting_url": "positionUrl"
+  },
+  "pagination": {
+    "param": "start",
+    "offset": "to_number(request_param('start') || '0')",
+    "step": "length(data.positions)"
+  },
+  "version": 1,
+  "type": "index",
+  "domains": [
+    "apply.careers.microsoft.com"
+  ]
+}
