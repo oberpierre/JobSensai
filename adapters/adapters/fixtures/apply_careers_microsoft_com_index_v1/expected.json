@@ -12,5 +12,17 @@
     "https://apply.careers.microsoft.com/careers/job/1970393557075673",
     "https://apply.careers.microsoft.com/careers/job/1970393557005287"
   ],
+  "content_urls": {
+    "https://apply.careers.microsoft.com/careers/job/1970393556979840": "https://apply.careers.microsoft.com/api/pcsx/position_details?domain=microsoft.com&hl=en&position_id=1970393556979840",
+    "https://apply.careers.microsoft.com/careers/job/1970393556978472": "https://apply.careers.microsoft.com/api/pcsx/position_details?domain=microsoft.com&hl=en&position_id=1970393556978472",
+    "https://apply.careers.microsoft.com/careers/job/1970393557007478": "https://apply.careers.microsoft.com/api/pcsx/position_details?domain=microsoft.com&hl=en&position_id=1970393557007478",
+    "https://apply.careers.microsoft.com/careers/job/1970393557075440": "https://apply.careers.microsoft.com/api/pcsx/position_details?domain=microsoft.com&hl=en&position_id=1970393557075440",
+    "https://apply.careers.microsoft.com/careers/job/1970393557079115": "https://apply.careers.microsoft.com/api/pcsx/position_details?domain=microsoft.com&hl=en&position_id=1970393557079115",
+    "https://apply.careers.microsoft.com/careers/job/1970393557040144": "https://apply.careers.microsoft.com/api/pcsx/position_details?domain=microsoft.com&hl=en&position_id=1970393557040144",
+    "https://apply.careers.microsoft.com/careers/job/1970393557042292": "https://apply.careers.microsoft.com/api/pcsx/position_details?domain=microsoft.com&hl=en&position_id=1970393557042292",
+    "https://apply.careers.microsoft.com/careers/job/1970393557075180": "https://apply.careers.microsoft.com/api/pcsx/position_details?domain=microsoft.com&hl=en&position_id=1970393557075180",
+    "https://apply.careers.microsoft.com/careers/job/1970393557075673": "https://apply.careers.microsoft.com/api/pcsx/position_details?domain=microsoft.com&hl=en&position_id=1970393557075673",
+    "https://apply.careers.microsoft.com/careers/job/1970393557005287": "https://apply.careers.microsoft.com/api/pcsx/position_details?domain=microsoft.com&hl=en&position_id=1970393557005287"
+  },
   "next_page_url": "https://apply.careers.microsoft.com/api/pcsx/search?domain=microsoft.com&query=&location=Singapore&start=10&sort_by=timestamp&filter_include_remote=1"
 }

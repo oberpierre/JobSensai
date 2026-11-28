@@ -1,7 +1,8 @@
 {
   "jmespath": {
     "postings": "data.positions[]",
-    "posting_url": "positionUrl"
+    "posting_url": "positionUrl",
+    "content_url": "join('', ['/api/pcsx/position_details?domain=', request_param('domain'), '&hl=en&position_id=', to_string(id)])"
   },
   "pagination": {
     "param": "start",
