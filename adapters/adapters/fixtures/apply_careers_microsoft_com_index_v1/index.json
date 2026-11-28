@@ -1,0 +1,1207 @@
+{
+  "status": 200,
+  "error": {
+    "message": "",
+    "body": ""
+  },
+  "data": {
+    "positions": [
+      {
+        "id": 1970393556979840,
+        "displayJobId": "200050613",
+        "name": "Data Center Technician",
+        "locations": [
+          "Malaysia, Johor, Johor Bahru"
+        ],
+        "standardizedLocations": [
+          "Johor Bahru, Johor, MY"
+        ],
+        "postedTs": 1795795200,
+        "solrScore": null,
+        "stars": 0,
+        "department": "Data Center Technicians",
+        "creationTs": 1787594227,
+        "isHot": 0,
+        "workLocationOption": "onsite",
+        "locationFlexibility": null,
+        "atsJobId": "200050613",
+        "positionUrl": "/careers/job/1970393556979840"
+      },
+      {
+        "id": 1970393556978472,
+        "displayJobId": "200050206",
+        "name": "APAC E2E Senior Solutions Manager",
+        "locations": [
+          "Singapore, Singapore, Singapore"
+        ],
+        "standardizedLocations": [
+          "SG"
+        ],
+        "postedTs": 1795760926,
+        "solrScore": null,
+        "stars": 0,
+        "department": "Technical Program Management",
+        "creationTs": 1787246316,
+        "isHot": 0,
+        "workLocationOption": "onsite",
+        "locationFlexibility": null,
+        "atsJobId": "200050206",
+        "positionUrl": "/careers/job/1970393556978472"
+      },
+      {
+        "id": 1970393557007478,
+        "displayJobId": "200057809",
+        "name": "JHB Metro Planning Lead",
+        "locations": [
+          "Malaysia, Johor, Johor Bahru"
+        ],
+        "standardizedLocations": [
+          "Johor Bahru, Johor, MY"
+        ],
+        "postedTs": 1795708800,
+        "solrScore": null,
+        "stars": 0,
+        "department": "Technical Program Management",
+        "creationTs": 1790192169,
+        "isHot": 0,
+        "workLocationOption": "onsite",
+        "locationFlexibility": null,
+        "atsJobId": "200057809",
+        "positionUrl": "/careers/job/1970393557007478"
+      },
+      {
+        "id": 1970393557075440,
+        "displayJobId": "200067910",
+        "name": "Senior Continuous Improvement Manager",
+        "locations": [
+          "Singapore, Singapore, Singapore"
+        ],
+        "standardizedLocations": [
+          "SG"
+        ],
+        "postedTs": 1795708800,
+        "solrScore": null,
+        "stars": 0,
+        "department": "Technical Program Management",
+        "creationTs": 1795018239,
+        "isHot": 0,
+        "workLocationOption": "onsite",
+        "locationFlexibility": null,
+        "atsJobId": "200067910",
+        "positionUrl": "/careers/job/1970393557075440"
+      },
+      {
+        "id": 1970393557079115,
+        "displayJobId": "200068628",
+        "name": "Digital Specialist Manager",
+        "locations": [
+          "Singapore, Singapore, Singapore",
+          "Malaysia, Federal Territory of Kuala Lumpur, Bukit Jalil"
+        ],
+        "standardizedLocations": [
+          "SG",
+          "Kuala Lumpur, Federal Territory of Kuala Lumpur, MY"
+        ],
+        "postedTs": 1795622400,
+        "solrScore": null,
+        "stars": 0,
+        "department": "Digital Solution Area Specialists",
+        "creationTs": 1795511599,
+        "isHot": 0,
+        "workLocationOption": "onsite",
+        "locationFlexibility": null,
+        "atsJobId": "200068628",
+        "positionUrl": "/careers/job/1970393557079115"
+      },
+      {
+        "id": 1970393557040144,
+        "displayJobId": "200061647",
+        "name": "Cloud Solution Architect-Digital Native",
+        "locations": [
+          "Singapore, Singapore, Singapore"
+        ],
+        "standardizedLocations": [
+          "SG"
+        ],
+        "postedTs": 1795609866,
+        "solrScore": null,
+        "stars": 0,
+        "department": "Cloud Solution Architecture",
+        "creationTs": 1791898293,
+        "isHot": 0,
+        "workLocationOption": "onsite",
+        "locationFlexibility": null,
+        "atsJobId": "200061647",
+        "positionUrl": "/careers/job/1970393557040144"
+      },
+      {
+        "id": 1970393557042292,
+        "displayJobId": "200062517",
+        "name": "Solution Area Specialists",
+        "locations": [
+          "Singapore, Singapore, Singapore"
+        ],
+        "standardizedLocations": [
+          "SG"
+        ],
+        "postedTs": 1795449600,
+        "solrScore": null,
+        "stars": 0,
+        "department": "Solution Area Specialists",
+        "creationTs": 1792206147,
+        "isHot": 0,
+        "workLocationOption": "onsite",
+        "locationFlexibility": null,
+        "atsJobId": "200062517",
+        "positionUrl": "/careers/job/1970393557042292"
+      },
+      {
+        "id": 1970393557075180,
+        "displayJobId": "200067839",
+        "name": "Senior Critical Environment Technician",
+        "locations": [
+          "Singapore, Singapore, Singapore"
+        ],
+        "standardizedLocations": [
+          "SG"
+        ],
+        "postedTs": 1795363200,
+        "solrScore": null,
+        "stars": 0,
+        "department": "Critical Environment Ops",
+        "creationTs": 1794962258,
+        "isHot": 0,
+        "workLocationOption": "onsite",
+        "locationFlexibility": null,
+        "atsJobId": "200067839",
+        "positionUrl": "/careers/job/1970393557075180"
+      },
+      {
+        "id": 1970393557075673,
+        "displayJobId": "200068053",
+        "name": "AIBP Regional Sales Director, Asia",
+        "locations": [
+          "Singapore, Singapore, Singapore"
+        ],
+        "standardizedLocations": [
+          "SG"
+        ],
+        "postedTs": 1795363200,
+        "solrScore": null,
+        "stars": 0,
+        "department": "Digital Solution Area Specialists",
+        "creationTs": 1795049027,
+        "isHot": 0,
+        "workLocationOption": "onsite",
+        "locationFlexibility": null,
+        "atsJobId": "200068053",
+        "positionUrl": "/careers/job/1970393557075673"
+      },
+      {
+        "id": 1970393557005287,
+        "displayJobId": "200057391",
+        "name": "Strategic Consulting Sales Executive",
+        "locations": [
+          "Singapore, Singapore, Singapore"
+        ],
+        "standardizedLocations": [
+          "SG"
+        ],
+        "postedTs": 1795170196,
+        "solrScore": null,
+        "stars": 0,
+        "department": "Services Account Management",
+        "creationTs": 1790042716,
+        "isHot": 0,
+        "workLocationOption": "onsite",
+        "locationFlexibility": null,
+        "atsJobId": "200057391",
+        "positionUrl": "/careers/job/1970393557005287"
+      }
+    ],
+    "filterDef": {
+      "facets": {
+        "locations": [
+          [
+            "Remote",
+            999999
+          ],
+          [
+            "Redmond, WA, United States",
+            788
+          ],
+          [
+            "United States",
+            263
+          ],
+          [
+            "Mountain View, CA, United States",
+            254
+          ],
+          [
+            "Bengaluru, KA, India",
+            131
+          ],
+          [
+            "New York, NY, United States",
+            96
+          ],
+          [
+            "Hyderabad, TS, India",
+            95
+          ],
+          [
+            "Atlanta, GA, United States",
+            92
+          ],
+          [
+            "Reston, VA, United States",
+            73
+          ],
+          [
+            "Austin, TX, United States",
+            70
+          ],
+          [
+            "Tokyo, Japan",
+            64
+          ]
+        ]
+      },
+      "smartFilters": [
+        {
+          "type": "toggle",
+          "filterName": "include_remote",
+          "title": "Include eligible remote jobs",
+          "options": null,
+          "tooltip": "When selected, the results will include remote job opportunities",
+          "extraData": {},
+          "displayCount": 10,
+          "translateOptions": false,
+          "allowFreeText": false
+        },
+        {
+          "type": "multi_select",
+          "filterName": "work_site",
+          "title": "Work site",
+          "options": [
+            {
+              "label": "3 DAYS / WEEK IN-OFFICE",
+              "value": "3 days / week in-office"
+            },
+            {
+              "label": "FULLY ON-SITE",
+              "value": "fully on-site"
+            },
+            {
+              "label": "0 DAYS / WEEK IN-OFFICE \u2013 REMOTE",
+              "value": "0 days / week in-office \u2013 remote"
+            },
+            {
+              "label": "4 DAYS / WEEK IN-OFFICE",
+              "value": "4 days / week in-office"
+            },
+            {
+              "label": "2 DAYS / WEEK IN-OFFICE",
+              "value": "2 days / week in-office"
+            },
+            {
+              "label": "1 DAY / WEEK IN-OFFICE",
+              "value": "1 day / week in-office"
+            }
+          ],
+          "tooltip": null,
+          "extraData": {},
+          "displayCount": 50,
+          "translateOptions": true,
+          "allowFreeText": false
+        },
+        {
+          "type": "multi_select",
+          "filterName": "seniority",
+          "title": "Experience level",
+          "options": [
+            {
+              "label": "SENIOR",
+              "value": "Senior"
+            },
+            {
+              "label": "MID-LEVEL",
+              "value": "Mid-Level"
+            },
+            {
+              "label": "MANAGER",
+              "value": "Manager"
+            },
+            {
+              "label": "DIRECTOR",
+              "value": "Director"
+            },
+            {
+              "label": "ENTRY",
+              "value": "Entry"
+            },
+            {
+              "label": "INTERN",
+              "value": "Intern"
+            },
+            {
+              "label": "VICE PRESIDENT",
+              "value": "Vice President"
+            },
+            {
+              "label": "CXO",
+              "value": "CXO"
+            }
+          ],
+          "tooltip": null,
+          "extraData": {},
+          "displayCount": 50,
+          "translateOptions": true,
+          "allowFreeText": false
+        },
+        {
+          "type": "multi_select",
+          "filterName": "profession",
+          "title": "Profession",
+          "options": [
+            {
+              "label": "SOFTWARE ENGINEERING",
+              "value": "software engineering"
+            },
+            {
+              "label": "DATA CENTER",
+              "value": "data center"
+            },
+            {
+              "label": "HARDWARE ENGINEERING",
+              "value": "hardware engineering"
+            },
+            {
+              "label": "SALES",
+              "value": "sales"
+            },
+            {
+              "label": "RESEARCH, APPLIED, & DATA SCIENCES",
+              "value": "research, applied, & data sciences"
+            },
+            {
+              "label": "CUSTOMER SUCCESS",
+              "value": "customer success"
+            },
+            {
+              "label": "PROGRAM MANAGEMENT",
+              "value": "program management"
+            },
+            {
+              "label": "PRODUCT MANAGEMENT",
+              "value": "product management"
+            },
+            {
+              "label": "CONSULTING SERVICES",
+              "value": "consulting services"
+            },
+            {
+              "label": "DIGITAL SALES AND SOLUTIONS",
+              "value": "digital sales and solutions"
+            },
+            {
+              "label": "SECURITY ENGINEERING",
+              "value": "security engineering"
+            },
+            {
+              "label": "TECHNOLOGY SALES",
+              "value": "technology sales"
+            },
+            {
+              "label": "BUSINESS OPERATIONS",
+              "value": "business operations"
+            },
+            {
+              "label": "REAL ESTATE, FACILITIES, & CONSTRUCTION",
+              "value": "real estate, facilities, & construction"
+            },
+            {
+              "label": "MARKETING",
+              "value": "marketing"
+            },
+            {
+              "label": "TECHNICAL SUPPORT",
+              "value": "technical support"
+            },
+            {
+              "label": "QUANTUM COMPUTING",
+              "value": "quantum computing"
+            },
+            {
+              "label": "FINANCE",
+              "value": "finance"
+            },
+            {
+              "label": "HUMAN RESOURCES",
+              "value": "human resources"
+            },
+            {
+              "label": "SALES ENABLEMENT",
+              "value": "sales enablement"
+            },
+            {
+              "label": "GOVERNANCE, RISK, & COMPLIANCE",
+              "value": "governance, risk, & compliance"
+            },
+            {
+              "label": "SUPPLY CHAIN",
+              "value": "supply chain"
+            },
+            {
+              "label": "DESIGN & CREATIVE",
+              "value": "design & creative"
+            },
+            {
+              "label": "BUSINESS DEVELOPMENT & VENTURES",
+              "value": "business development & ventures"
+            },
+            {
+              "label": "ADMINISTRATION",
+              "value": "administration"
+            },
+            {
+              "label": "CORPORATE AFFAIRS",
+              "value": "corporate affairs"
+            },
+            {
+              "label": "LEARNING",
+              "value": "learning"
+            },
+            {
+              "label": "COMMUNICATIONS",
+              "value": "communications"
+            },
+            {
+              "label": "ANALYTICS",
+              "value": "analytics"
+            },
+            {
+              "label": "LEGAL",
+              "value": "legal"
+            },
+            {
+              "label": "MANUFACTURING",
+              "value": "manufacturing"
+            }
+          ],
+          "tooltip": null,
+          "extraData": {},
+          "displayCount": 50,
+          "translateOptions": true,
+          "allowFreeText": false
+        },
+        {
+          "type": "multi_select",
+          "filterName": "career_discipline",
+          "title": "Discipline",
+          "options": [
+            {
+              "label": "SOFTWARE ENGINEERING",
+              "value": "Software Engineering"
+            },
+            {
+              "label": "CLOUD SOLUTION ARCHITECTURE",
+              "value": "Cloud Solution Architecture"
+            },
+            {
+              "label": "PRODUCT MANAGEMENT",
+              "value": "Product Management"
+            },
+            {
+              "label": "TECHNICAL PROGRAM MANAGEMENT",
+              "value": "Technical Program Management"
+            },
+            {
+              "label": "RESEARCH SCIENCES",
+              "value": "Research Sciences"
+            },
+            {
+              "label": "SILICON ENGINEERING",
+              "value": "Silicon Engineering"
+            },
+            {
+              "label": "CRITICAL ENVIRONMENT OPS",
+              "value": "Critical Environment Ops"
+            },
+            {
+              "label": "DATA CENTER OPERATIONS MANAGEMENT",
+              "value": "Data Center Operations Management"
+            },
+            {
+              "label": "APPLIED SCIENCES",
+              "value": "Applied Sciences"
+            },
+            {
+              "label": "BUSINESS PROGRAM MANAGEMENT",
+              "value": "Business Program Management"
+            },
+            {
+              "label": "SECURITY RESEARCH",
+              "value": "Security Research"
+            },
+            {
+              "label": "DATA CENTER TECHNICIANS",
+              "value": "Data Center Technicians"
+            },
+            {
+              "label": "DIGITAL SOLUTION AREA SPECIALISTS",
+              "value": "Digital Solution Area Specialists"
+            },
+            {
+              "label": "SOLUTION AREA SPECIALISTS",
+              "value": "Solution Area Specialists"
+            },
+            {
+              "label": "CONSTRUCTION PROJECT MANAGEMENT",
+              "value": "Construction Project Management"
+            },
+            {
+              "label": "HARDWARE ENGINEERING",
+              "value": "Hardware Engineering"
+            },
+            {
+              "label": "SOLUTION ENGINEERING",
+              "value": "Solution Engineering"
+            },
+            {
+              "label": "QUANTUM ENGINEERING",
+              "value": "Quantum Engineering"
+            },
+            {
+              "label": "LOGISTICS TECHNICIAN",
+              "value": "Logistics Technician"
+            },
+            {
+              "label": "SOLUTION ARCHITECTURE",
+              "value": "Solution Architecture"
+            },
+            {
+              "label": "FINANCIAL ANALYSIS",
+              "value": "Financial Analysis"
+            },
+            {
+              "label": "TECHNOLOGY CONSULTING",
+              "value": "Technology Consulting"
+            },
+            {
+              "label": "TECHNICAL SUPPORT ENGINEERING",
+              "value": "Technical Support Engineering"
+            },
+            {
+              "label": "PRODUCT MARKETING",
+              "value": "Product Marketing"
+            },
+            {
+              "label": "RELIABILITY ENGINEERING",
+              "value": "Reliability Engineering"
+            },
+            {
+              "label": "CUSTOMER SUCCESS ACCOUNT MGMT",
+              "value": "Customer Success Account Mgmt"
+            },
+            {
+              "label": "MECHANICAL ENGINEERING",
+              "value": "Mechanical Engineering"
+            },
+            {
+              "label": "CUSTOMER EXPERIENCE ENGINEERING",
+              "value": "Customer Experience Engineering"
+            },
+            {
+              "label": "SOURCING AND CATEGORY MANAGEMENT",
+              "value": "Sourcing and Category Management"
+            },
+            {
+              "label": "ACCOUNT MANAGEMENT",
+              "value": "Account Management"
+            },
+            {
+              "label": "CONSULTING PROJECT MANAGEMENT",
+              "value": "Consulting Project Management"
+            },
+            {
+              "label": "DATA SCIENCE",
+              "value": "Data Science"
+            },
+            {
+              "label": "SALES STRATEGY ENABLEMENT",
+              "value": "Sales Strategy Enablement"
+            },
+            {
+              "label": "DIGITAL SOLUTION ENGINEERING",
+              "value": "Digital Solution Engineering"
+            },
+            {
+              "label": "ACCOUNT TECHNOLOGY",
+              "value": "Account Technology"
+            },
+            {
+              "label": "BUSINESS SUPPORT",
+              "value": "Business Support"
+            },
+            {
+              "label": "REAL ESTATE PORTFOLIO MANAGEMENT",
+              "value": "Real Estate Portfolio Management"
+            },
+            {
+              "label": "SALES MANAGEMENT",
+              "value": "Sales Management"
+            },
+            {
+              "label": "SERVICE ENGINEERING",
+              "value": "Service Engineering"
+            },
+            {
+              "label": "INDUSTRY ADVISORY",
+              "value": "Industry Advisory"
+            },
+            {
+              "label": "PARTNER DEVELOPMENT MANAGEMENT",
+              "value": "Partner Development Management"
+            },
+            {
+              "label": "STRATEGIC ACCOUNT TECHNOLOGY",
+              "value": "Strategic Account Technology"
+            },
+            {
+              "label": "DIGITAL ACCOUNT MANAGEMENT",
+              "value": "Digital Account Management"
+            },
+            {
+              "label": "ENVIRONMENTAL HEALTH & SAFETY",
+              "value": "Environmental Health & Safety"
+            },
+            {
+              "label": "PARTNER SOLUTION SALES",
+              "value": "Partner Solution Sales"
+            },
+            {
+              "label": "PRODUCT DESIGN",
+              "value": "Product Design"
+            },
+            {
+              "label": "BUSINESS MANAGEMENT",
+              "value": "Business Management"
+            },
+            {
+              "label": "CUSTOMER EXPERIENCE PROGRAM MGMT",
+              "value": "Customer Experience Program Mgmt"
+            },
+            {
+              "label": "ELECTRICAL ENGINEERING",
+              "value": "Electrical Engineering"
+            },
+            {
+              "label": "INTEGRATED MARKETING",
+              "value": "Integrated Marketing"
+            }
+          ],
+          "tooltip": null,
+          "extraData": {},
+          "displayCount": 50,
+          "translateOptions": true,
+          "allowFreeText": false
+        }
+      ],
+      "allFilters": [
+        {
+          "type": "multi_select",
+          "filterName": "roletype",
+          "title": "Role type",
+          "options": [
+            {
+              "label": "INDIVIDUAL CONTRIBUTOR",
+              "value": "individual contributor"
+            },
+            {
+              "label": "PEOPLE MANAGER",
+              "value": "people manager"
+            }
+          ],
+          "tooltip": null,
+          "extraData": {},
+          "displayCount": 50,
+          "translateOptions": true,
+          "allowFreeText": false
+        },
+        {
+          "type": "multi_select",
+          "filterName": "employment_type",
+          "title": "Employment type",
+          "options": [
+            {
+              "label": "FULL-TIME",
+              "value": "full-time"
+            },
+            {
+              "label": "INTERNSHIP",
+              "value": "internship"
+            },
+            {
+              "label": "PART-TIME",
+              "value": "part-time"
+            },
+            {
+              "label": "POST DOC RESEARCH",
+              "value": "post doc research"
+            }
+          ],
+          "tooltip": null,
+          "extraData": {},
+          "displayCount": 50,
+          "translateOptions": true,
+          "allowFreeText": false
+        },
+        {
+          "type": "multi_select_suggest",
+          "filterName": "skills",
+          "title": "Skills",
+          "options": [
+            {
+              "label": "PROBLEM SOLVING",
+              "value": "Problem Solving"
+            },
+            {
+              "label": "DECISION MAKING",
+              "value": "Decision Making"
+            },
+            {
+              "label": "CONFLICT RESOLUTION",
+              "value": "Conflict Resolution"
+            },
+            {
+              "label": "ORAL COMMUNICATION",
+              "value": "Oral Communication"
+            },
+            {
+              "label": "QUALITY ASSURANCE",
+              "value": "Quality Assurance"
+            },
+            {
+              "label": "NEGOTIATION",
+              "value": "Negotiation"
+            },
+            {
+              "label": "WRITTEN COMMUNICATION",
+              "value": "Written Communication"
+            },
+            {
+              "label": "ENGLISH LANGUAGE PROFICIENCY",
+              "value": "English Language Proficiency"
+            },
+            {
+              "label": "PROJECT MANAGEMENT",
+              "value": "Project Management"
+            },
+            {
+              "label": "CREATIVITY",
+              "value": "Creativity"
+            },
+            {
+              "label": "DATA ANALYSIS",
+              "value": "Data Analysis"
+            },
+            {
+              "label": "ARTIFICIAL INTELLIGENCE (AI)",
+              "value": "Artificial Intelligence (AI)"
+            },
+            {
+              "label": "DETAIL ORIENTED",
+              "value": "Detail Oriented"
+            },
+            {
+              "label": "AGILITY",
+              "value": "Agility"
+            },
+            {
+              "label": "TECHNICAL COMMUNICATION",
+              "value": "Technical Communication"
+            },
+            {
+              "label": "ARCHITECTURE DESIGN",
+              "value": "Architecture Design"
+            },
+            {
+              "label": "BUSINESS RELATIONSHIP MANAGEMENT",
+              "value": "Business Relationship Management"
+            },
+            {
+              "label": "AI FLUENCY",
+              "value": "AI Fluency"
+            },
+            {
+              "label": "MICROSOFT PRODUCTS",
+              "value": "Microsoft Products"
+            },
+            {
+              "label": "BUSINESS ACUMEN",
+              "value": "Business Acumen"
+            },
+            {
+              "label": "INFLUENCE OTHERS",
+              "value": "Influence Others"
+            },
+            {
+              "label": "PRODUCT LIFECYCLE",
+              "value": "Product Lifecycle"
+            },
+            {
+              "label": "ALGORITHM DESIGN AND IMPLEMENTATION",
+              "value": "Algorithm Design and Implementation"
+            },
+            {
+              "label": "STAKEHOLDER MANAGEMENT",
+              "value": "Stakeholder Management"
+            },
+            {
+              "label": "FINANCIAL ANALYSIS",
+              "value": "Financial Analysis"
+            },
+            {
+              "label": "ANALYTICAL SKILLS",
+              "value": "Analytical Skills"
+            },
+            {
+              "label": "SOFTWARE DEVELOPMENT",
+              "value": "Software Development"
+            },
+            {
+              "label": "EXECUTIVE RELATIONSHIPS",
+              "value": "Executive Relationships"
+            },
+            {
+              "label": "SYSTEMS THINKING",
+              "value": "Systems Thinking"
+            },
+            {
+              "label": "TECHNOLOGY INDUSTRY KNOWLEDGE",
+              "value": "Technology Industry Knowledge"
+            },
+            {
+              "label": "TRUSTED ADVISOR",
+              "value": "Trusted Advisor"
+            },
+            {
+              "label": "STORYTELLING",
+              "value": "Storytelling"
+            },
+            {
+              "label": "WRITES CODE",
+              "value": "Writes Code"
+            },
+            {
+              "label": "PRESENTATIONS",
+              "value": "Presentations"
+            },
+            {
+              "label": "COLLABORATIVE INNOVATION",
+              "value": "Collaborative Innovation"
+            },
+            {
+              "label": "AUTOMATION",
+              "value": "Automation"
+            },
+            {
+              "label": "ENGINEERING LIFECYCLE",
+              "value": "Engineering Lifecycle"
+            },
+            {
+              "label": "SECURITY PRINCIPLES",
+              "value": "Security Principles"
+            },
+            {
+              "label": "CHANGE MANAGEMENT",
+              "value": "Change Management"
+            },
+            {
+              "label": "PROJECT VISIONING",
+              "value": "Project Visioning"
+            },
+            {
+              "label": "BUSINESS ANALYSIS",
+              "value": "Business Analysis"
+            },
+            {
+              "label": "DISTRIBUTED SYSTEMS APPLICATION DEVELOPMENT",
+              "value": "Distributed Systems Application Development"
+            },
+            {
+              "label": "REGULATORY COMPLIANCE",
+              "value": "Regulatory Compliance"
+            },
+            {
+              "label": "COMPUTER SCIENCE",
+              "value": "Computer Science"
+            },
+            {
+              "label": "STRATEGIC THINKING",
+              "value": "Strategic Thinking"
+            },
+            {
+              "label": "COMPLIANCE OVERSIGHT",
+              "value": "Compliance Oversight"
+            },
+            {
+              "label": "TESTING PROCESS",
+              "value": "Testing Process"
+            },
+            {
+              "label": "OPERATIONAL EXCELLENCE",
+              "value": "Operational Excellence"
+            },
+            {
+              "label": "RESILIENT SYSTEM DESIGN",
+              "value": "Resilient System Design"
+            },
+            {
+              "label": "TROUBLESHOOTING",
+              "value": "Troubleshooting"
+            }
+          ],
+          "tooltip": null,
+          "extraData": {},
+          "displayCount": 50,
+          "translateOptions": true,
+          "allowFreeText": false
+        },
+        {
+          "type": "multi_select",
+          "filterName": "hiring_title",
+          "title": "Job title",
+          "options": [
+            {
+              "label": "SENIOR SOFTWARE ENGINEER",
+              "value": "senior software engineer"
+            },
+            {
+              "label": "PRINCIPAL SOFTWARE ENGINEER",
+              "value": "principal software engineer"
+            },
+            {
+              "label": "DATA CENTER TECHNICIAN",
+              "value": "data center technician"
+            },
+            {
+              "label": "PRINCIPAL PRODUCT MANAGER",
+              "value": "principal product manager"
+            },
+            {
+              "label": "LOGISTICS TECHNICIAN",
+              "value": "logistics technician"
+            },
+            {
+              "label": "SOFTWARE ENGINEER II",
+              "value": "software engineer ii"
+            },
+            {
+              "label": "SENIOR PRODUCT MANAGER",
+              "value": "senior product manager"
+            },
+            {
+              "label": "CRITICAL ENVIRONMENT TECHNICIAN",
+              "value": "critical environment technician"
+            },
+            {
+              "label": "SOFTWARE ENGINEER II - CTJ - POLY",
+              "value": "software engineer ii - ctj - poly"
+            },
+            {
+              "label": "CLOUD SOLUTION ARCHITECT",
+              "value": "cloud solution architect"
+            },
+            {
+              "label": "PRINCIPAL TECHNICAL PROGRAM MANAGER",
+              "value": "principal technical program manager"
+            },
+            {
+              "label": "PRINCIPAL APPLIED SCIENTIST",
+              "value": "principal applied scientist"
+            },
+            {
+              "label": "PRINCIPAL SOFTWARE ENGINEERING MANAGER",
+              "value": "principal software engineering manager"
+            },
+            {
+              "label": "SENIOR TECHNICAL PROGRAM MANAGER",
+              "value": "senior technical program manager"
+            },
+            {
+              "label": "SERVICES CUSTOMER OPERATIONS MANAGER",
+              "value": "services customer operations manager"
+            },
+            {
+              "label": "SENIOR APPLIED SCIENTIST",
+              "value": "senior applied scientist"
+            },
+            {
+              "label": "SENIOR CRITICAL ENVIRONMENT TECHNICIAN",
+              "value": "senior critical environment technician"
+            },
+            {
+              "label": "CUSTOMER SUCCESS ACCOUNT MANAGER",
+              "value": "customer success account manager"
+            },
+            {
+              "label": "SENIOR DATA CENTER TECHNICIAN",
+              "value": "senior data center technician"
+            },
+            {
+              "label": "SENIOR FINANCE MANAGER",
+              "value": "senior finance manager"
+            },
+            {
+              "label": "SOFTWARE ENGINEER",
+              "value": "software engineer"
+            },
+            {
+              "label": "DATA CENTER PROJECT MANAGER",
+              "value": "data center project manager"
+            },
+            {
+              "label": "DIGITAL SOLUTION AREA SPECIALISTS",
+              "value": "digital solution area specialists"
+            },
+            {
+              "label": "MECHANICAL ENGINEER",
+              "value": "mechanical engineer"
+            },
+            {
+              "label": "SENIOR PRODUCT MARKETING MANAGER",
+              "value": "senior product marketing manager"
+            },
+            {
+              "label": "SOFTWARE ENGINEER 2 - COREAI",
+              "value": "software engineer 2 - coreai"
+            },
+            {
+              "label": "CRITICAL ENVIRONMENT FIELD SERVICE ENGINEER",
+              "value": "critical environment field service engineer"
+            },
+            {
+              "label": "CRITICAL ENVIRONMENT OPERATIONS MANAGER",
+              "value": "critical environment operations manager"
+            },
+            {
+              "label": "PRINCIPAL DATA SCIENTIST",
+              "value": "principal data scientist"
+            },
+            {
+              "label": "SENIOR BUSINESS PROGRAM MANAGER",
+              "value": "senior business program manager"
+            },
+            {
+              "label": "SENIOR HARDWARE ENGINEER",
+              "value": "senior hardware engineer"
+            },
+            {
+              "label": "SENIOR SECURITY RESEARCHER",
+              "value": "senior security researcher"
+            },
+            {
+              "label": "SENIOR SOFTWARE ENGINEER - COREAI",
+              "value": "senior software engineer - coreai"
+            },
+            {
+              "label": "TECHNICAL SUPPORT ADVISOR",
+              "value": "technical support advisor"
+            },
+            {
+              "label": "ACCOUNT TECHNOLOGY STRATEGIST",
+              "value": "account technology strategist"
+            },
+            {
+              "label": "CAMPUS COMMISSIONING MANAGER",
+              "value": "campus commissioning manager"
+            },
+            {
+              "label": "CONSTRUCTION PROJECT MANAGER",
+              "value": "construction project manager"
+            },
+            {
+              "label": "CRITICAL ENVIRONMENT TECHNICIAN MANAGER",
+              "value": "critical environment technician manager"
+            },
+            {
+              "label": "DATA CENTER TECHNICIAN MANAGER",
+              "value": "data center technician manager"
+            },
+            {
+              "label": "DIGITAL CLOUD SOLUTION ARCHITECT",
+              "value": "digital cloud solution architect"
+            },
+            {
+              "label": "EXECUTIVE BUSINESS ADMINISTRATOR",
+              "value": "executive business administrator"
+            },
+            {
+              "label": "PRINCIPAL PROJECT MANAGER",
+              "value": "principal project manager"
+            },
+            {
+              "label": "PRINCIPAL SOFTWARE ENGINEER - COREAI",
+              "value": "principal software engineer - coreai"
+            },
+            {
+              "label": "SECURITY RESEARCHER",
+              "value": "security researcher"
+            },
+            {
+              "label": "SENIOR FIRMWARE ENGINEER",
+              "value": "senior firmware engineer"
+            },
+            {
+              "label": "SOFTWARE ENGINEERING II",
+              "value": "software engineering ii"
+            },
+            {
+              "label": "TECHNICAL PROGRAM MANAGER II",
+              "value": "technical program manager ii"
+            },
+            {
+              "label": "TECHNICAL SUPPORT ADVISORY",
+              "value": "technical support advisory"
+            },
+            {
+              "label": "TECHNICAL SUPPORT ENGINEERING MANAGER",
+              "value": "technical support engineering manager"
+            },
+            {
+              "label": "BUSINESS ADMINISTRATOR",
+              "value": "business administrator"
+            }
+          ],
+          "tooltip": null,
+          "extraData": {},
+          "displayCount": 50,
+          "translateOptions": true,
+          "allowFreeText": false
+        }
+      ]
+    },
+    "count": 77,
+    "sortBy": "timestamp",
+    "appliedFilters": {
+      "includeRemote": [
+        "1"
+      ],
+      "includeRelocation": [
+        "0"
+      ]
+    },
+    "debug": {},
+    "savedSearchMetadata": {
+      "savedSearchParamsHash": null,
+      "isSavedSearchActive": false
+    },
+    "resultsMetaData": {
+      "usedFuzzSearch": false
+    }
+  },
+  "metadata": null
+}
