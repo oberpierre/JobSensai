@@ -154,6 +154,28 @@ py_test(
 )
 
 py_test(
+    name = "worker_detail_company_test",
+    srcs = ["worker_detail_company_test.py"],
+    imports = [".."],
+    deps = [
+        ":worker_lib",
+        "@pip//redis",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+py_test(
+    name = "worker_index_content_url_test",
+    srcs = ["worker_index_content_url_test.py"],
+    imports = [".."],
+    deps = [
+        ":worker_lib",
+        "@pip//redis",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+py_test(
     name = "mapping_learning_test",
     srcs = ["mapping_learning_test.py"],
     imports = [".."],

@@ -16,19 +16,20 @@ logger = logging.getLogger(__name__)
 
 
 def apply_filters(
-    refs: list[PostingRef], stored_url: str, hostname: str | None
+    refs: list[PostingRef], stored_url: str, request_url: str, hostname: str | None
 ) -> set[int] | None:
     """Return the ids of the references surviving every ``filter.`` key.
 
-    None means the response is refused outright: an operator error in a
-    filter key was found, either before or during the posting loop.
+    None means the response is refused outright: a filter key is invalid.
+    A key that resolves on no posting of the response keeps none of them,
+    since the response may still lead on to a page where it does.
     """
     filter_params = filters.parse_filter_params(stored_url)
     doc_refs = [ref for ref in refs if ref.document is not None]
 
     for key in filter_params:
         try:
-            evaluate_expression(key, {})
+            evaluate_expression(key, {}, request_url)
         except MappingError as exc:
             logger.error("filter.%s is invalid on %s: %s", key, hostname, exc)
             return None
@@ -40,7 +41,7 @@ def apply_filters(
         matches = True
         for key, allowed in filter_params.items():
             try:
-                result = evaluate_expression(key, ref.document)
+                result = evaluate_expression(key, ref.document, request_url)
             except MappingError as exc:
                 # Data, not configuration: this one posting's value is odd,
                 # so it alone is dropped rather than costing the whole board.
@@ -66,7 +67,7 @@ def apply_filters(
                 "filter.%s did not resolve on any posting on %s", key, hostname
             )
         if unresolved:
-            return None
+            return set()
     return kept_ids
 
 

@@ -190,15 +190,19 @@ def _write_adapter(names: AdapterNames, adapter_src: str) -> None:
     (_ADAPTERS_DIR / f"{names.basename}.py").write_text(adapter_src)
 
 
+def _mapping_path(names: MappingNames) -> Path:
+    return _ADAPTERS_DIR / "mappings" / f"{names.basename}.json"
+
+
 def _write_mapping(names: MappingNames, document_text: str) -> None:
     """Write the mapping document.
 
     Creates its parent directory: ``adapters/adapters/mappings/`` exists in the
     checkout only because a ``.gitkeep`` holds it.
     """
-    mappings_dir = _ADAPTERS_DIR / "mappings"
-    mappings_dir.mkdir(parents=True, exist_ok=True)
-    (mappings_dir / f"{names.basename}.json").write_text(document_text)
+    path = _mapping_path(names)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(document_text)
 
 
 def _write_mapping_snapshot(

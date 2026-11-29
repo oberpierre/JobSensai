@@ -24,7 +24,7 @@ _DEFAULT_JMESPATH = {
     "company_name": "company_name",
     "description": "markdown(unescape(content))",
 }
-_STEP5_MESSAGE = "truth agent grounded no title, company or description"
+_STEP5_MESSAGE = "truth agent grounded no title or description"
 
 
 def _stub_model(truth: dict, jmespath_reply: dict | str) -> MagicMock:
@@ -40,7 +40,10 @@ def _stub_model(truth: dict, jmespath_reply: dict | str) -> MagicMock:
 
 
 def _learn(
-    truth: dict, jmespath_reply: dict | None = None, posting: dict | None = None
+    truth: dict,
+    jmespath_reply: dict | None = None,
+    posting: dict | None = None,
+    url: str = _URL,
 ):
     """Run learn_mapping for one detail case and return everything it wrote."""
     posting = _POSTING if posting is None else posting
@@ -51,7 +54,7 @@ def _learn(
         tempfile.TemporaryDirectory() as tmp,
         patch("llm.adapter_files._ADAPTERS_DIR", Path(tmp)),
     ):
-        names, model_name = learn_mapping(model, _DOMAIN, _URL, posting, "detail")
+        names, model_name = learn_mapping(model, _DOMAIN, url, posting, "detail")
         fixtures = Path(tmp) / "fixtures" / names.basename
         detail_text = (fixtures / "detail.json").read_text()
         expected = json.loads((fixtures / "expected.json").read_text())
@@ -74,6 +77,7 @@ class TestLearnDetailMappingDescription(unittest.TestCase):
         names, _, detail_text, expected, test_src, _ = _learn(truth)
         self.assertEqual(detail_text, json.dumps(_POSTING, indent=2))
         self.assertEqual(expected["description"], "Build things")
+        self.assertEqual(expected["url"], _URL)
         self.assertEqual(
             expected["description_source"], {"field": "content", "html_escaped": True}
         )
@@ -88,6 +92,18 @@ class TestLearnDetailMappingDescription(unittest.TestCase):
         }
         _, _, _, expected, _, _ = _learn(truth)
         self.assertEqual(expected["description"], "<p>Build things</p>")
+
+    def test_a_description_field_may_read_a_parameter_of_the_url(self):
+        truth = {
+            "title": "Engineer",
+            "company_name": "Acme",
+            "description_source": {
+                "field": "request_param('d')",
+                "html_escaped": False,
+            },
+        }
+        expected = _learn(truth, url=_URL + "?d=Hello")[3]
+        self.assertEqual(expected["description"], "Hello")
 
     def test_d3_html_escaped_field_is_unescaped_once(self):
         truth = {
@@ -219,7 +235,7 @@ class TestLearnDetailMappingTruthAgentUnreadable(unittest.TestCase):
 
 
 class TestLearnDetailMappingGroundingDefects(unittest.TestCase):
-    """D8: a reply grounding no title, company or description holds the lease."""
+    """A reply grounding no title or description holds the lease."""
 
     _BASE = {
         "title": "Engineer",
@@ -241,10 +257,11 @@ class TestLearnDetailMappingGroundingDefects(unittest.TestCase):
     def test_d8_blank_title(self):
         self._assert_grounds_nothing({**self._BASE, "title": "   "})
 
-    def test_d8_no_company_name(self):
+    def test_no_company_name_is_left_out_of_expected_json(self):
         truth = dict(self._BASE)
         del truth["company_name"]
-        self._assert_grounds_nothing(truth)
+        _, _, _, expected, _, _ = _learn(truth)
+        self.assertNotIn("company_name", expected)
 
     def test_d8_no_description_source_or_description(self):
         truth = dict(self._BASE)
@@ -352,6 +369,30 @@ class TestLearnDetailMappingArtifactSet(unittest.TestCase):
             }
         )
         self.assertFalse(result.wasSuccessful())
+
+
+class TestLearnedMappingWithoutACompanyFailsItsSnapshot(unittest.TestCase):
+    _TRUTH = {
+        "title": "Engineer",
+        "description_source": {"field": "content", "html_escaped": True},
+    }
+    _BASE = {
+        "title": "title",
+        "description": "markdown(unescape(content))",
+    }
+
+    _generated_suite_result = TestLearnDetailMappingArtifactSet._generated_suite_result
+
+    def test_omitted_company_name_key_fails(self):
+        self.assertFalse(self._generated_suite_result(dict(self._BASE)).wasSuccessful())
+
+    def test_a_path_matching_nothing_fails(self):
+        block = {**self._BASE, "company_name": "employer"}
+        self.assertFalse(self._generated_suite_result(block).wasSuccessful())
+
+    def test_a_literal_company_passes(self):
+        block = {**self._BASE, "company_name": "'Acme'"}
+        self.assertTrue(self._generated_suite_result(block).wasSuccessful())
 
 
 if __name__ == "__main__":

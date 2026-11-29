@@ -1,0 +1,289 @@
+{
+ "https://careers.example.com/api/pcsx/search?domain=example.com&location=Switzerland&start=0&sort_by=timestamp": {
+  "status": 200,
+  "error": {
+   "message": "",
+   "body": ""
+  },
+  "data": {
+   "positions": [
+    {
+     "id": 1970000000000101,
+     "displayJobId": "000101",
+     "name": "Data Engineer",
+     "locations": [
+      "Switzerland, Zürich, Zürich"
+     ],
+     "department": "Data",
+     "postedTs": 1795000000,
+     "workLocationOption": "onsite",
+     "positionUrl": "/careers/job/1970000000000101"
+    },
+    {
+     "id": 1970000000000102,
+     "displayJobId": "000102",
+     "name": "Product Designer",
+     "locations": [
+      "Switzerland, Geneva, Geneva"
+     ],
+     "department": "Design",
+     "postedTs": 1795000000,
+     "workLocationOption": "onsite",
+     "positionUrl": "/careers/job/1970000000000102"
+    }
+   ],
+   "count": 3
+  }
+ },
+ "https://careers.example.com/api/pcsx/search?domain=example.com&location=Switzerland&start=2&sort_by=timestamp": {
+  "status": 200,
+  "error": {
+   "message": "",
+   "body": ""
+  },
+  "data": {
+   "positions": [
+    {
+     "id": 1970000000000103,
+     "displayJobId": "000103",
+     "name": "Support Lead",
+     "locations": [
+      "Switzerland, Zürich, Zürich"
+     ],
+     "department": "Support",
+     "postedTs": 1795000000,
+     "workLocationOption": "onsite",
+     "positionUrl": "/careers/job/1970000000000103"
+    }
+   ],
+   "count": 3
+  }
+ },
+ "https://careers.example.com/api/pcsx/search?domain=example.com&location=Switzerland&start=3&sort_by=timestamp": {
+  "status": 200,
+  "error": {
+   "message": "",
+   "body": ""
+  },
+  "data": {
+   "positions": [],
+   "count": 3
+  }
+ },
+ "https://careers.example.com/api/pcsx/search?domain=example.com&location=Singapore&start=0&sort_by=timestamp": {
+  "status": 200,
+  "error": {
+   "message": "",
+   "body": ""
+  },
+  "data": {
+   "positions": [
+    {
+     "id": 1970000000000201,
+     "displayJobId": "000201",
+     "name": "Cloud Architect",
+     "locations": [
+      "Singapore, Singapore, Singapore"
+     ],
+     "department": "Cloud",
+     "postedTs": 1795000000,
+     "workLocationOption": "onsite",
+     "positionUrl": "/careers/job/1970000000000201"
+    },
+    {
+     "id": 1970000000000202,
+     "displayJobId": "000202",
+     "name": "Program Manager",
+     "locations": [
+      "Singapore, Singapore, Singapore"
+     ],
+     "department": "Programs",
+     "postedTs": 1795000000,
+     "workLocationOption": "onsite",
+     "positionUrl": "/careers/job/1970000000000202"
+    }
+   ],
+   "count": 4
+  }
+ },
+ "https://careers.example.com/api/pcsx/search?domain=example.com&location=Singapore&start=2&sort_by=timestamp": {
+  "status": 200,
+  "error": {
+   "message": "",
+   "body": ""
+  },
+  "data": {
+   "positions": [
+    {
+     "id": 1970000000000203,
+     "displayJobId": "000203",
+     "name": "Security Analyst",
+     "locations": [
+      "Singapore, Singapore, Singapore"
+     ],
+     "department": "Security",
+     "postedTs": 1795000000,
+     "workLocationOption": "onsite",
+     "positionUrl": "/careers/job/1970000000000203"
+    },
+    {
+     "id": 1970000000000204,
+     "displayJobId": "000204",
+     "name": "Sales Engineer",
+     "locations": [
+      "Singapore, Singapore, Singapore"
+     ],
+     "department": "Sales",
+     "postedTs": 1795000000,
+     "workLocationOption": "onsite",
+     "positionUrl": "/careers/job/1970000000000204"
+    }
+   ],
+   "count": 4
+  }
+ },
+ "https://careers.example.com/api/pcsx/search?domain=example.com&location=Singapore&start=4&sort_by=timestamp": {
+  "status": 200,
+  "error": {
+   "message": "",
+   "body": ""
+  },
+  "data": {
+   "positions": [],
+   "count": 4
+  }
+ },
+ "https://careers.example.com/api/pcsx/position_details?domain=example.com&position_id=1970000000000101": {
+  "status": 200,
+  "error": {
+   "message": "",
+   "body": ""
+  },
+  "data": {
+   "id": 1970000000000101,
+   "displayJobId": "000101",
+   "name": "Data Engineer",
+   "locations": [
+    "Switzerland, Zürich, Zürich"
+   ],
+   "department": "Data",
+   "jobDescription": "<p><strong>Data Engineer</strong></p><p>Work with the Data team.</p>",
+   "positionUrl": "/careers/job/1970000000000101",
+   "publicUrl": "https://careers.example.com/careers/job/1970000000000101"
+  }
+ },
+ "https://careers.example.com/api/pcsx/position_details?domain=example.com&position_id=1970000000000102": {
+  "status": 200,
+  "error": {
+   "message": "",
+   "body": ""
+  },
+  "data": {
+   "id": 1970000000000102,
+   "displayJobId": "000102",
+   "name": "Product Designer",
+   "locations": [
+    "Switzerland, Geneva, Geneva"
+   ],
+   "department": "Design",
+   "jobDescription": "<p><strong>Product Designer</strong></p><p>Work with the Design team.</p>",
+   "positionUrl": "/careers/job/1970000000000102",
+   "publicUrl": "https://careers.example.com/careers/job/1970000000000102"
+  }
+ },
+ "https://careers.example.com/api/pcsx/position_details?domain=example.com&position_id=1970000000000103": {
+  "status": 200,
+  "error": {
+   "message": "",
+   "body": ""
+  },
+  "data": {
+   "id": 1970000000000103,
+   "displayJobId": "000103",
+   "name": "Support Lead",
+   "locations": [
+    "Switzerland, Zürich, Zürich"
+   ],
+   "department": "Support",
+   "jobDescription": "<p><strong>Support Lead</strong></p><p>Work with the Support team.</p>",
+   "positionUrl": "/careers/job/1970000000000103",
+   "publicUrl": "https://careers.example.com/careers/job/1970000000000103"
+  }
+ },
+ "https://careers.example.com/api/pcsx/position_details?domain=example.com&position_id=1970000000000201": {
+  "status": 200,
+  "error": {
+   "message": "",
+   "body": ""
+  },
+  "data": {
+   "id": 1970000000000201,
+   "displayJobId": "000201",
+   "name": "Cloud Architect",
+   "locations": [
+    "Singapore, Singapore, Singapore"
+   ],
+   "department": "Cloud",
+   "jobDescription": "<p><strong>Cloud Architect</strong></p><p>Work with the Cloud team.</p>",
+   "positionUrl": "/careers/job/1970000000000201",
+   "publicUrl": "https://careers.example.com/careers/job/1970000000000201"
+  }
+ },
+ "https://careers.example.com/api/pcsx/position_details?domain=example.com&position_id=1970000000000202": {
+  "status": 200,
+  "error": {
+   "message": "",
+   "body": ""
+  },
+  "data": {
+   "id": 1970000000000202,
+   "displayJobId": "000202",
+   "name": "Program Manager",
+   "locations": [
+    "Singapore, Singapore, Singapore"
+   ],
+   "department": "Programs",
+   "jobDescription": "<p><strong>Program Manager</strong></p><p>Work with the Programs team.</p>",
+   "positionUrl": "/careers/job/1970000000000202",
+   "publicUrl": "https://careers.example.com/careers/job/1970000000000202"
+  }
+ },
+ "https://careers.example.com/api/pcsx/position_details?domain=example.com&position_id=1970000000000203": {
+  "status": 200,
+  "error": {
+   "message": "",
+   "body": ""
+  },
+  "data": {
+   "id": 1970000000000203,
+   "displayJobId": "000203",
+   "name": "Security Analyst",
+   "locations": [
+    "Singapore, Singapore, Singapore"
+   ],
+   "department": "Security",
+   "jobDescription": "<p><strong>Security Analyst</strong></p><p>Work with the Security team.</p>",
+   "positionUrl": "/careers/job/1970000000000203",
+   "publicUrl": "https://careers.example.com/careers/job/1970000000000203"
+  }
+ },
+ "https://careers.example.com/api/pcsx/position_details?domain=example.com&position_id=1970000000000204": {
+  "status": 200,
+  "error": {
+   "message": "",
+   "body": ""
+  },
+  "data": {
+   "id": 1970000000000204,
+   "displayJobId": "000204",
+   "name": "Sales Engineer",
+   "locations": [
+    "Singapore, Singapore, Singapore"
+   ],
+   "department": "Sales",
+   "jobDescription": "<p><strong>Sales Engineer</strong></p><p>Work with the Sales team.</p>",
+   "positionUrl": "/careers/job/1970000000000204",
+   "publicUrl": "https://careers.example.com/careers/job/1970000000000204"
+  }
+ }
+}

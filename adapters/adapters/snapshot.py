@@ -280,7 +280,8 @@ class IndexMappingSnapshotTest:
     Combine with ``unittest.TestCase``. Subclasses set ``basename``, from which both
     the fixture directory and the mapping document path are derived. Fixtures live at
     ``<test dir>/fixtures/<basename>/`` as ``index.json`` (the captured response,
-    parsed) and ``expected.json`` (``{"url", "job_links"}``); the mapping document
+    parsed) and ``expected.json`` (``{"url", "job_links"}``, plus ``content_urls`` and
+    ``next_page_url`` where the response states them); the mapping document
     lives at ``<test dir>/mappings/<basename>.json``.
     """
 
@@ -325,6 +326,20 @@ class IndexMappingSnapshotTest:
             f"extra: {sorted(found - expected)}",
         )
 
+    def test_content_urls_match_snapshot(self):
+        refs = self.mapping.references(self.document, self.snapshot["url"])
+        found = {ref.url: ref.content_url for ref in refs if ref.content_url}
+        expected = self.snapshot.get("content_urls", {})
+        self.assertEqual(found, expected, f"{self.basename}: content URLs differ")
+
+    def test_next_page_matches_snapshot(self):
+        found = self.mapping.next_page_url(self.document, self.snapshot["url"])
+        self.assertEqual(
+            found,
+            self.snapshot.get("next_page_url"),
+            f"{self.basename}: next page differs",
+        )
+
     def test_reference_documents_come_from_the_response(self):
         # The base URL only resolves relative posting_url values, so a placeholder is
         # enough: a reference document's identity does not depend on it.
@@ -352,8 +367,9 @@ class DetailMappingSnapshotTest:
     Combine with ``unittest.TestCase``. Subclasses set ``basename``, from which both
     the fixture directory and the mapping document path are derived. Fixtures live at
     ``<test dir>/fixtures/<basename>/`` as ``detail.json`` (the captured posting,
-    parsed) and ``expected.json`` (the Silver dict); the mapping document lives at
-    ``<test dir>/mappings/<basename>.json``. Field comparison rules mirror
+    parsed) and ``expected.json`` (the Silver dict plus a required ``url`` key, the
+    posting's source address, which is not a Silver field); the mapping document
+    lives at ``<test dir>/mappings/<basename>.json``. Field comparison rules mirror
     ExtractionSnapshotTest's exactly, decorrelating the truth agent (which grounds
     what the posting states) from the document (which declares what its author could
     express).
@@ -384,10 +400,18 @@ class DetailMappingSnapshotTest:
         self.mapping = load_mapping_file(self._mapping_path())
         # An index document has no to_silver, and erroring here would report an
         # AttributeError for every test instead of the one that names the kind.
+        url = self.snapshot.get("url")
         self.data = (
-            self.mapping.to_silver(self.document)
-            if isinstance(self.mapping, DetailMapping)
+            self.mapping.to_silver(self.document, url)
+            if isinstance(self.mapping, DetailMapping) and isinstance(url, str)
             else {}
+        )
+
+    def test_snapshot_names_its_url(self):
+        url = self.snapshot.get("url")
+        self.assertTrue(
+            isinstance(url, str) and url,
+            f"{self.basename}: snapshot names no URL for request_param() to read",
         )
 
     def test_document_is_a_detail_mapping(self):
@@ -397,7 +421,13 @@ class DetailMappingSnapshotTest:
         self.assertIsInstance(self.data, dict)
 
     def test_returns_every_required_field(self):
-        missing = [f for f in self._REQUIRED_FIELDS if f not in self.data]
+        # Blank counts as missing: Silver refuses such a row, and a path matching
+        # nothing yields None rather than dropping the key.
+        missing = [
+            f
+            for f in self._REQUIRED_FIELDS
+            if not isinstance(self.data.get(f), str) or not self.data[f].strip()
+        ]
         self.assertEqual(missing, [], f"dropped required Silver fields: {missing}")
 
     def test_scalar_fields_match(self):

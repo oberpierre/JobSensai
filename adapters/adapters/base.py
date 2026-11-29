@@ -1,8 +1,6 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
-from adapters.adapters import filters
-
 
 class DiscoveryAdapter(ABC):
     """Abstract base class for job discovery (finding links)."""
@@ -47,7 +45,10 @@ class PostingRef:
     """One posting the index stage found."""
 
     url: str  # canonical URL, and the posting's identity in Bronze
-    document: dict | list | None  # the posting in hand, or None when it must be fetched
+    # The posting in hand, or None. It is stored as is only when `content_url` is None.
+    document: dict | list | None
+    # Where the posting is fetched from when set, its document serving only filters.
+    content_url: str | None = None
 
 
 class IndexMapping(ABC):
@@ -60,14 +61,13 @@ class IndexMapping(ABC):
 
     domains: list[str] = []
 
-    def fetch_url(self, start_url: str) -> str:
-        """Return *start_url* with every ``filter.``-prefixed parameter removed.
+    def next_page_url(self, document: dict | list, request_url: str) -> str | None:
+        """Return the address of the page after *document*, or None for a single page.
 
-        Concrete rather than abstract: the spider needs this before it has looked up
-        a mapping, and an abstract method would make every escape-hatch mapping
-        responsible for remembering the convention on its own.
+        The spider decides whether to follow it, since only the crawl knows which
+        postings it has already seen.
         """
-        return filters.strip_filter_params(start_url)
+        return None
 
     @abstractmethod
     def references(self, document: dict | list, start_url: str) -> list[PostingRef]:
@@ -81,8 +81,12 @@ class DetailMapping(ABC):
     domains: list[str] = []
 
     @abstractmethod
-    def to_silver(self, document: dict | list) -> dict:
-        """Return the Silver fields *document* (one posting) carries."""
+    def to_silver(self, document: dict | list, source_url: str) -> dict:
+        """Return the Silver fields *document* (one posting) carries.
+
+        *source_url* is the response the document was taken from, which an
+        expression reads through ``request_param()``.
+        """
         pass
 
 
