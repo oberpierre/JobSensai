@@ -19,6 +19,16 @@ py_library(
     ],
 )
 
+# Registers the SQLite renderings of JSONB and UUID that tests need to create
+# the schema in memory.
+py_library(
+    name = "sqlite_test_types",
+    testonly = True,
+    srcs = ["sqlite_test_types.py"],
+    imports = ["."],
+    deps = ["@pip//sqlalchemy"],
+)
+
 # Scraper library containing core logic
 py_library(
     name = "scraper_lib",
@@ -35,6 +45,7 @@ py_library(
             "silver_worker.py",
             "backfill_silver.py",
             "ingest_events.py",
+            "sqlite_test_types.py",
         ],
     ),
     imports = ["."],
@@ -213,6 +224,7 @@ py_test(
     srcs = ["worker_test.py"],
     imports = ["."],
     deps = [
+        ":sqlite_test_types",
         ":worker_lib",
     ],
     python_version = "PY3",
@@ -233,6 +245,7 @@ py_test(
     srcs = ["silver_worker_mapped_test.py"],
     imports = ["."],
     deps = [
+        ":sqlite_test_types",
         ":silver_worker_lib",
     ],
     python_version = "PY3",
@@ -243,6 +256,7 @@ py_test(
     srcs = ["silver_worker_detail_request_test.py"],
     imports = ["."],
     deps = [
+        ":sqlite_test_types",
         ":silver_worker_lib",
     ],
     python_version = "PY3",
@@ -254,6 +268,7 @@ py_test(
     data = ["fixtures/eightfold_responses.json"],
     imports = ["."],
     deps = [
+        ":sqlite_test_types",
         ":scraper_lib",
         ":silver_worker_lib",
         ":worker_lib",
@@ -266,6 +281,7 @@ py_test(
     srcs = ["ingest_events_test.py"],
     imports = ["."],
     deps = [
+        ":sqlite_test_types",
         ":ingest_events",
     ],
     python_version = "PY3",
@@ -276,6 +292,7 @@ py_test(
     srcs = ["backfill_silver_test.py"],
     imports = ["."],
     deps = [
+        ":sqlite_test_types",
         ":backfill_silver_lib",
     ],
     python_version = "PY3",
@@ -327,6 +344,7 @@ py_test(
     srcs = ["spiders/discovery_spider_test.py"],
     imports = ["."],
     deps = [
+        ":sqlite_test_types",
         ":scraper_lib",
     ],
     python_version = "PY3",

@@ -7,11 +7,10 @@ from unittest.mock import MagicMock, patch
 
 from scrapy.http import TextResponse
 from sqlalchemy import create_engine
-from sqlalchemy.dialects.postgresql import JSONB, UUID
-from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import sessionmaker
 
 from adapters.adapters.mapping import MappedDetail, MappedIndex
+from scraper import sqlite_test_types  # noqa: F401
 from scraper.models import (
     START_URL_TYPE_API,
     Base,
@@ -65,15 +64,6 @@ _DETAIL_MAPPING = {
         "description": "markdown(data.jobDescription)",
     },
 }
-
-
-# sqlite has no JSONB/UUID types, and Base.metadata.create_all() would fail
-# against it otherwise. Rendering them as TEXT is safe because only row
-# persistence is under test here, not the columns' real types.
-@compiles(JSONB, "sqlite")
-@compiles(UUID, "sqlite")
-def _render_as_text_on_sqlite(element, compiler, **kw):
-    return "TEXT"
 
 
 class TestPagedBoardIngest(unittest.TestCase):

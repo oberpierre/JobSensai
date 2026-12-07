@@ -75,6 +75,7 @@ ruff_test(
         "//scraper:discovery_spider_test",
         "//scraper:discovery_spider_api_test",
         "//scraper:models_lib",
+        "//scraper:sqlite_test_types",
         "//scraper:models_test",
         "//scraper:base_spider_test",
         "//scraper:posting_filters_test",

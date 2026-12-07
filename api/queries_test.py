@@ -3,9 +3,6 @@ import uuid
 from datetime import datetime, timedelta
 
 from sqlalchemy import create_engine, event
-from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.dialects.postgresql import UUID as PgUUID
-from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import sessionmaker
 
 from api.queries import (
@@ -14,16 +11,8 @@ from api.queries import (
     facet_counts,
     paged_job_postings,
 )
+from scraper import sqlite_test_types  # noqa: F401
 from scraper.models import Base, JobPosting
-
-
-# sqlite has no JSONB/UUID types, and Base.metadata.create_all() would fail
-# against it otherwise. Rendering them as TEXT is safe here because the
-# mapping under test is our own column assignment, not either type's DDL.
-@compiles(JSONB, "sqlite")
-@compiles(PgUUID, "sqlite")
-def _render_as_text_on_sqlite(element, compiler, **kw):
-    return "TEXT"
 
 
 def _job(**overrides) -> JobPosting:

@@ -6,10 +6,9 @@ from datetime import datetime
 from unittest.mock import MagicMock, call, patch
 
 from sqlalchemy import create_engine
-from sqlalchemy.dialects.postgresql import JSONB, UUID
-from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import sessionmaker
 
+from scraper import sqlite_test_types  # noqa: F401
 from scraper.models import (
     INGEST_REASON_NO_RULE,
     INGEST_REASON_UNPARSEABLE_CONTENT,
@@ -29,15 +28,6 @@ POSTING_URLS = (
     "https://boards.greenhouse.io/acme/jobs/456",
     "https://boards.greenhouse.io/acme/jobs/789",
 )
-
-
-# sqlite has no JSONB/UUID types, and Base.metadata.create_all() would fail
-# against it otherwise. Rendering them as TEXT is safe because only row
-# persistence is under test here, not the columns' real types.
-@compiles(JSONB, "sqlite")
-@compiles(UUID, "sqlite")
-def _render_as_text_on_sqlite(element, compiler, **kw):
-    return "TEXT"
 
 
 class TestDetailMappingRequest(unittest.TestCase):

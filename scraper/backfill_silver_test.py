@@ -5,10 +5,9 @@ from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
 from sqlalchemy import create_engine
-from sqlalchemy.dialects.postgresql import JSONB, UUID
-from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import sessionmaker
 
+from scraper import sqlite_test_types  # noqa: F401
 from scraper.backfill_silver import (
     BackfillCounts,
     find_candidate_urls,
@@ -16,15 +15,6 @@ from scraper.backfill_silver import (
     run_backfill,
 )
 from scraper.models import Base, JobPosting, RawJobPosting
-
-
-# sqlite has no JSONB/UUID types, and Base.metadata.create_all() would fail
-# against it otherwise. Rendering them as TEXT is safe because only row
-# selection is under test here, not the columns' real types.
-@compiles(JSONB, "sqlite")
-@compiles(UUID, "sqlite")
-def _render_as_text_on_sqlite(element, compiler, **kw):
-    return "TEXT"
 
 
 class TestCandidateQuery(unittest.TestCase):

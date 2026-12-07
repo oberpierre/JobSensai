@@ -6,22 +6,12 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
 from sqlalchemy import create_engine
-from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import sessionmaker
 
+from scraper import sqlite_test_types  # noqa: F401
 from scraper.models import Base, RawJobPosting, ScraperRun
 from scraper.worker import JobWorker, WorkerConfig
-
-
-# sqlite has no JSONB/UUID types, and Base.metadata.create_all() would fail
-# against it otherwise. Rendering them as TEXT is safe here because the
-# mapping under test is our own column assignment, not either type's DDL.
-@compiles(JSONB, "sqlite")
-@compiles(UUID, "sqlite")
-def _render_as_text_on_sqlite(element, compiler, **kw):
-    return "TEXT"
 
 
 class TestJobWorker(unittest.TestCase):
