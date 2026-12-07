@@ -28,9 +28,6 @@ from publisher.publisher import FollowOn
 
 logger = logging.getLogger(__name__)
 
-# Postings the one-shot run may be asked to teach the detail mapping from.
-_CHAIN_BODIES = 3
-
 
 class LearningTaskRunner:
     """Runs one learning task against the Redis client, publisher, lease methods,
@@ -61,8 +58,7 @@ class LearningTaskRunner:
             return None, f"the one-shot run failed: {exc}"
         if not records:
             return None, "the one-shot run returned no records"
-        reason = "no posting body was usable"
-        for record in records[:_CHAIN_BODIES]:
+        for record in records:
             try:
                 raw = record["raw_content"]
                 if not raw.strip():
