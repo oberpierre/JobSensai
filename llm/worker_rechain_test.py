@@ -1,11 +1,15 @@
 import json
+import os
+import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from llm import adapter_files
 from llm.adapter_files import _adapter_names, _mapping_names, staged_paths
 from llm.worker import LLMWorker
-from publisher.publisher import FollowOn
+from publisher.publisher import FollowOn, Publisher
 
 _DOMAIN = "boards-api.acme.com"
 _URL = "https://boards-api.acme.com/v1/boards/acme/jobs"
@@ -133,6 +137,93 @@ class TestHtmlRechain(unittest.TestCase):
             staged_paths(discovery.basename, "adapter"),
         )
         publisher.publish.assert_not_called()
+
+
+_BOARD_BRANCH = "feature/mapping-boards_api_acme_com_v1"
+_GIT_ENV = {
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_AUTHOR_NAME": "Tester",
+    "GIT_AUTHOR_EMAIL": "tester@example.test",
+    "GIT_COMMITTER_NAME": "Tester",
+    "GIT_COMMITTER_EMAIL": "tester@example.test",
+}
+
+
+def _git(cwd: Path, *args: str) -> str:
+    done = subprocess.run(
+        ["git", *args], cwd=cwd, capture_output=True, text=True, check=True
+    )
+    return done.stdout.strip()
+
+
+class TestTriedHead(unittest.TestCase):
+    def setUp(self):
+        env = patch.dict(os.environ, _GIT_ENV)
+        env.start()
+        self.addCleanup(env.stop)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        origin, seed, self.clone = root / "o.git", root / "seed", root / "clone"
+        _git(root, "init", "-q", "--bare", "-b", "main", str(origin))
+        _git(root, "clone", "-q", str(origin), str(seed))
+        _git(seed, "checkout", "-q", "-b", "main")
+        (seed / "a.txt").write_text("base\n")
+        _git(seed, "add", "a.txt")
+        _git(seed, "commit", "-q", "-m", "base")
+        _git(seed, "push", "-q", "origin", "main")
+        _git(seed, "checkout", "-q", "-b", _BOARD_BRANCH)
+        (seed / "fix.txt").write_text("fix\n")
+        _git(seed, "add", "fix.txt")
+        _git(seed, "commit", "-q", "-m", "a person fixes the index")
+        self.head = _git(seed, "rev-parse", "HEAD")
+        _git(seed, "push", "-q", "origin", _BOARD_BRANCH)
+        _git(root, "clone", "-q", "-b", "main", str(origin), str(self.clone))
+
+    def _gh(self, comments: list[str]):
+        def gh(_self, *args: str) -> subprocess.CompletedProcess:
+            out = ""
+            if args[:2] == ("pr", "list") and "number" in args:
+                out = json.dumps([{"number": 1}])
+            elif args[:2] == ("pr", "list"):
+                pr = {
+                    "files": [{"path": "index.json"}],
+                    "comments": [{"body": c} for c in comments],
+                }
+                out = json.dumps([pr])
+            return subprocess.CompletedProcess([], 0, stdout=out, stderr="")
+
+        return gh
+
+    def _run(self, comments: list[str]) -> tuple[MagicMock, MagicMock]:
+        redis = MagicMock()
+        redis.set.return_value = True
+        with patch("redis.Redis", return_value=redis):
+            worker = LLMWorker(
+                publisher=Publisher(repo_root=self.clone, base_branch="main")
+            )
+        worker._sample_postings = MagicMock(return_value=[_RECORD])
+        worker._run_adapter_tests = MagicMock(return_value=(True, "PASSED"))
+        with (
+            patch.object(Publisher, "_gh", self._gh(comments)),
+            patch("llm.learning_task.LLMModel") as model,
+            patch("llm.learning_task.learn_mapping", return_value=(_DETAIL, "m")),
+            patch("llm.learning_task.company_note", return_value=""),
+        ):
+            worker.process_task(json.dumps(_TASK).encode(), "discovery_learning_tasks")
+        return model, worker._sample_postings
+
+    def test_a_tried_head_is_not_rechained(self):
+        model, sample = self._run([f"Rechain tried {self.head}: nothing learned"])
+
+        model.assert_not_called()
+        sample.assert_not_called()
+
+    def test_an_untried_head_is_rechained(self):
+        _, sample = self._run([f"Rechain tried {'0' * 40}: nothing learned"])
+
+        sample.assert_called_once()
 
 
 if __name__ == "__main__":

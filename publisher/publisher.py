@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 # we hold: anyone who can register it can verify the address and claim every one of
 # these commits, retroactively.
 AGENT_TRAILER = "Co-Authored-By: JobSensai Agent <agent@jobsensai.oberpierre.com>"
+_TRIED = "Rechain tried"
 
 
 @dataclass(frozen=True)
@@ -127,7 +128,7 @@ class Publisher:
         try:
             found = self._gh(
                 "pr", "list", "--head", branch, "--state", "open",
-                "--json", "files", "--limit", "1",
+                "--json", "files,comments", "--limit", "1",
             )  # fmt: skip
             prs = json.loads(found.stdout or "[]")
             if not prs:
@@ -135,6 +136,12 @@ class Publisher:
             if any(f["path"] == detail_path for f in prs[0].get("files", [])):
                 return False
             self._fetch_branch(branch)
+            head = self._git("rev-parse", f"{self.remote}/{branch}").stdout.strip()
+            if any(
+                head in c.get("body", "") and _TRIED in c.get("body", "")
+                for c in prs[0].get("comments", [])
+            ):
+                return False
             message = self._git(
                 "log", "-1", "--format=%B", f"{self.remote}/{branch}"
             ).stdout
@@ -167,11 +174,15 @@ class Publisher:
         """
         branch = self.branch_for(basename, kind)
         staged: list[str] = []
+        tried = ""
+        outcome = "failed before a commit was pushed"
         try:
             self._fetch_branch(branch)
             self._git("checkout", "-B", branch, f"{self.remote}/{branch}")
+            tried = self._git("rev-parse", "HEAD").stdout.strip()
             index_passed, step = work()
             if step is None:
+                outcome = "nothing learned"
                 return False
             staged = step.paths
             self._commit_artifact(
@@ -179,8 +190,14 @@ class Publisher:
             )
             self._git("push", self.remote, branch)
             self._update_body(branch, step)
-            if index_passed and step.passed:
+            ready = index_passed and step.passed
+            if ready:
                 self._gh("pr", "ready", branch)
+            outcome = (
+                "detail committed on top, marked ready"
+                if ready
+                else "detail committed on top, left a draft because a gate is red"
+            )
             return True
         except subprocess.CalledProcessError as exc:
             logger.error(
@@ -193,6 +210,15 @@ class Publisher:
             return False
         finally:
             self._restore_base_branch(staged)
+            if tried:
+                self._comment_attempt(branch, tried, outcome)
+
+    def _comment_attempt(self, branch: str, head: str, outcome: str) -> None:
+        """Record the head tried, which stops the next crawl repeating the attempt."""
+        try:
+            self._gh("pr", "comment", branch, "--body", f"{_TRIED} {head}: {outcome}")
+        except (subprocess.CalledProcessError, OSError) as exc:
+            logger.error("Could not comment on %s: %s", branch, exc)
 
     def can_publish(self) -> bool:
         """Whether gh is authenticated well enough to open a PR."""

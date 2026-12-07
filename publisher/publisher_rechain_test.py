@@ -43,18 +43,31 @@ _OLD_BODY = (
 
 
 class _FakeGh:
-    def __init__(self, files: list[str]) -> None:
+    def __init__(self, files: list[str], comments: list[str] | None = None) -> None:
         self.files = files
+        self.attempts = comments or []
         self.calls: list[tuple[str, ...]] = []
 
     def __call__(self, *args: str) -> subprocess.CompletedProcess:
         self.calls.append(args)
         out = ""
         if args[:2] == ("pr", "list"):
-            out = json.dumps([{"files": [{"path": p} for p in self.files]}])
+            out = json.dumps(
+                [
+                    {
+                        "files": [{"path": p} for p in self.files],
+                        "comments": [{"body": c} for c in self.attempts],
+                    }
+                ]
+            )
         elif args[:2] == ("pr", "view"):
             out = json.dumps({"body": _OLD_BODY})
         return subprocess.CompletedProcess([], 0, stdout=out, stderr="")
+
+    def comments(self) -> list[str]:
+        return [
+            c[c.index("--body") + 1] for c in self.calls if c[:2] == ("pr", "comment")
+        ]
 
     def edited_body(self) -> str:
         (call,) = [c for c in self.calls if c[:2] == ("pr", "edit")]
@@ -128,6 +141,43 @@ class TestRechainWithRealGit(unittest.TestCase):
         self.assertIn("DETAIL-OUT", body)
         self.assertEqual(_git(self.clone, "rev-parse", "--abbrev-ref", "HEAD"), "main")
 
+    def test_rechain_comments_the_head_it_tried_and_the_outcome(self):
+        cases = {
+            "committed": (self._work(), "ready"),
+            "red": (self._work(step_passed=False), "draft"),
+            "nothing": (lambda: (True, None), "nothing learned"),
+        }
+        for name, (work, outcome) in cases.items():
+            with self.subTest(name):
+                gh = _FakeGh(files=["index.json"])
+                with patch.object(Publisher, "_gh", gh):
+                    self.publisher.rechain(_BASENAME, "mapping", "x.test", work)
+                (comment,) = gh.comments()
+                self.assertIn(self.reviewer, comment)
+                self.assertIn(outcome, comment)
+                _git(
+                    self.seed,
+                    "push",
+                    "-q",
+                    "-f",
+                    "origin",
+                    f"{self.reviewer}:{_BRANCH}",
+                )
+
+    def test_a_failing_comment_does_not_fail_the_rechain(self):
+        class Failing(_FakeGh):
+            def __call__(self, *args: str):
+                if args[:2] == ("pr", "comment"):
+                    raise subprocess.CalledProcessError(1, "gh", "", "denied")
+                return super().__call__(*args)
+
+        with patch.object(Publisher, "_gh", Failing(files=["index.json"])):
+            pushed = self.publisher.rechain(
+                _BASENAME, "mapping", "x.test", self._work()
+            )
+
+        self.assertTrue(pushed)
+
     def test_a_red_gate_commits_on_top_but_leaves_the_pr_a_draft(self):
         for passed, step_passed in ((False, True), (True, False)):
             with self.subTest(index_passed=passed, detail_passed=step_passed):
@@ -174,6 +224,13 @@ class TestRechainWithRealGit(unittest.TestCase):
             self.assertFalse(
                 self.publisher.is_rechainable(_BASENAME, "mapping", "index.json")
             )
+            tried = _FakeGh(
+                files=["index.json"], comments=[f"Rechain tried {self.reviewer}"]
+            )
+            with patch.object(Publisher, "_gh", tried):
+                self.assertFalse(
+                    self.publisher.is_rechainable(_BASENAME, "mapping", _DETAIL)
+                )
             _commit(self.seed, "loop.txt", f"loop commit\n\n{AGENT_TRAILER}")
             _git(self.seed, "push", "-q", "origin", _BRANCH)
             self.assertFalse(
