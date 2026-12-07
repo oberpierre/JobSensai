@@ -231,6 +231,17 @@ py_test(
 )
 
 py_test(
+    name = "worker_tombstone_test",
+    srcs = ["worker_tombstone_test.py"],
+    imports = ["."],
+    deps = [
+        ":sqlite_test_types",
+        ":worker_lib",
+    ],
+    python_version = "PY3",
+)
+
+py_test(
     name = "silver_worker_test",
     srcs = ["silver_worker_test.py"],
     imports = ["."],
