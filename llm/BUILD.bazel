@@ -239,6 +239,17 @@ py_test(
 )
 
 py_test(
+    name = "mapping_paging_test",
+    srcs = ["mapping_paging_test.py"],
+    imports = [".."],
+    deps = [
+        ":mapping_learning",
+        "//adapters:adapters",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+py_test(
     name = "mapping_detail_learning_test",
     srcs = ["mapping_detail_learning_test.py"],
     imports = [".."],

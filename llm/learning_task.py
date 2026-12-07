@@ -22,6 +22,7 @@ from llm.mapping_learning import (
     company_note,
     content_url_note,
     learn_mapping,
+    paging_note,
 )
 from llm.model import LLMModel, extraction_num_ctx, index_num_ctx
 from publisher.publisher import FollowOn
@@ -358,7 +359,11 @@ class LearningTaskRunner:
             if mapping_type == "detail":
                 notes = company_note(names)
             elif mapping_type == "index":
-                notes = content_url_note(names)
+                notes = " ".join(
+                    note
+                    for note in (content_url_note(names), paging_note(names))
+                    if note
+                )
             then: list[FollowOn] = []
             follow_on: FollowOn | None = None
             unchained = ""

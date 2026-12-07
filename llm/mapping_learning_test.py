@@ -371,6 +371,7 @@ def _paged_model(content_url: str, pagination: dict) -> MagicMock:
             "job_links": list(_PAGED_CONTENT_URLS),
             "content_urls": _PAGED_CONTENT_URLS,
             "next_page_url": _PAGED_NEXT_PAGE,
+            "next_page_evidence": "start",
         }
     )
     return model
