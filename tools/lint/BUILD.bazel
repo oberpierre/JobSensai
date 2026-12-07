@@ -41,6 +41,8 @@ ruff_test(
         "//scraper:main",
         "//scraper:main_test",
         "//scraper:settings_test",
+        "//scraper:sample_postings",
+        "//scraper:sample_postings_test",
         "//scraper:scraper_lib",
         "//scraper:worker",
         "//scraper:worker_test",

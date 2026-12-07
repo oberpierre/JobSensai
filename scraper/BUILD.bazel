@@ -27,6 +27,7 @@ py_library(
         exclude = [
             "**/*_test.py",
             "main.py",
+            "sample_postings.py",
             "models.py",
             "database.py",
             "migrations/**/*.py",
@@ -175,6 +176,25 @@ py_test(
         ":main",
         ":scraper_lib",
     ],
+    python_version = "PY3",
+)
+
+# One-shot crawl for the learning loop: prints the first page's postings as
+# Bronze records instead of queueing them. Needs no Redis or Postgres of its own.
+py_binary(
+    name = "sample_postings",
+    srcs = ["sample_postings.py"],
+    imports = ["."],
+    deps = [":scraper_lib"],
+    python_version = "PY3",
+)
+
+py_test(
+    name = "sample_postings_test",
+    srcs = ["sample_postings_test.py"],
+    data = [":sample_postings"],
+    env = {"SAMPLE_POSTINGS": "$(rootpath :sample_postings)"},
+    imports = ["."],
     python_version = "PY3",
 )
 
