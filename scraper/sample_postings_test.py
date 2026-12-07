@@ -230,5 +230,91 @@ class TestSamplePostingsHtml(unittest.TestCase):
         self.assertNotIn("/job/4", _HtmlBoard.seen)
 
 
+class _OrderedHost(BaseHTTPRequestHandler):
+    """Serves a feed whose postings name the detail addresses in `details`."""
+
+    seen: list[str] = []
+    details: list[str] = []
+
+    def do_GET(self):
+        cls = type(self)
+        port = self.server.server_port
+        if self.path == "/robots.txt":
+            self.send_response(404)
+            body = b""
+        elif self.path == "/feed":
+            jobs = [
+                {
+                    "id": n,
+                    "url": f"https://acme.test/{n}",
+                    "detail": f"http://127.0.0.1:{port}{d}",
+                }
+                for n, d in enumerate(cls.details)
+            ]
+            body = json.dumps({"jobs": jobs}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+        else:
+            cls.seen.append(self.path)
+            body = f"<html>{self.path}</html>".encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+def _sample_content_feed(test: unittest.TestCase, details: list[str]) -> list[dict]:
+    _OrderedHost.seen = []
+    _OrderedHost.details = details
+    server = HTTPServer(("127.0.0.1", 0), _OrderedHost)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    test.addCleanup(server.server_close)
+    test.addCleanup(server.shutdown)
+    mapping = {
+        "jmespath": {
+            "postings": "jobs[]",
+            "posting_url": "url",
+            "content_url": "detail",
+        },
+        "version": 1,
+        "type": "index",
+        "domains": ["127.0.0.1"],
+    }
+    with tempfile.TemporaryDirectory() as tmp:
+        index = Path(tmp) / "index.json"
+        index.write_text(json.dumps(mapping))
+        result = subprocess.run(
+            [
+                os.environ["SAMPLE_POSTINGS"],
+                f"http://127.0.0.1:{server.server_port}/feed",
+                str(index),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=90,
+            check=False,
+        )
+    test.assertEqual(result.returncode, 0, result.stderr[-2000:])
+    return json.loads(result.stdout.strip().splitlines()[-1])
+
+
+class TestSamplePostingsOrdering(unittest.TestCase):
+    def test_sample_postings_fetches_one_at_a_time_up_to_the_limit(self):
+        records = _sample_content_feed(self, [f"/d/{i}" for i in range(1, 7)])
+        self.assertEqual(
+            [r["raw_content"] for r in records],
+            [f"<html>/d/{i}</html>" for i in (1, 2, 3)],
+        )
+        self.assertEqual(_OrderedHost.seen, ["/d/1", "/d/2", "/d/3"])
+
+    def test_sample_postings_continues_past_a_duplicate_address(self):
+        records = _sample_content_feed(self, ["/d/1", "/d/1", "/d/2", "/d/3"])
+        self.assertIn("<html>/d/2</html>", [r["raw_content"] for r in records])
+        self.assertEqual(len(records), 3)
+
+
 if __name__ == "__main__":
     unittest.main()

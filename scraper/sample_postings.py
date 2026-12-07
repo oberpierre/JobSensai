@@ -90,9 +90,12 @@ class SamplingSpider(DiscoverySpider):
         yield from self._next_requests()
 
     def parse_job(self, response: scrapy.http.Response) -> Iterator[scrapy.Request]:
-        for item in super().parse_job(response):
-            self._keep(item)
-        yield from self._next_requests()
+        try:
+            for item in super().parse_job(response):
+                self._keep(item)
+        finally:
+            # A posting that fails here must not strand the ones queued behind it.
+            yield from self._next_requests()
 
     def _failed(self, failure: Any) -> Iterator[scrapy.Request]:
         yield from self._next_requests()
@@ -109,7 +112,8 @@ class SamplingSpider(DiscoverySpider):
 
     def _next_requests(self) -> Iterator[scrapy.Request]:
         if len(self.records) < SAMPLE_LIMIT and self._queued:
-            yield self._queued.pop(0)
+            # The duplicate filter drops a repeated address without calling the errback.
+            yield self._queued.pop(0).replace(dont_filter=True)
 
 
 def _load_artifact(path: Path) -> IndexMapping | DiscoveryAdapter:
