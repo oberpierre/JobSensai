@@ -184,7 +184,7 @@ class TestBoardChain(unittest.TestCase):
                 self.assertEqual(
                     kwargs["paths"], staged_paths(_INDEX.basename, "mapping")
                 )
-                self.assertNotIn("then", kwargs)
+                self.assertEqual(kwargs["then"], [])
                 self.assertIn(why, kwargs["unchained"])
                 self.assertEqual(
                     len(detail_calls), min(len(records or []), 3) if detail_error else 0

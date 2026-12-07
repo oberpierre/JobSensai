@@ -88,7 +88,7 @@ class TestHtmlBoardChain(unittest.TestCase):
                 worker._learn_extraction.side_effect = error
                 _run(worker)
                 kwargs = worker.publisher.publish.call_args.kwargs
-                self.assertNotIn("then", kwargs)
+                self.assertEqual(kwargs["then"], [])
                 self.assertIn(why, kwargs["unchained"])
                 self.assertEqual(worker._learn_extraction.call_count, 3 if error else 0)
 

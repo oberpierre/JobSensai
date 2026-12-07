@@ -387,7 +387,7 @@ class LearningTaskRunner:
                 paths=staged,
                 kind=kind,
                 notes=notes,
-                **({"then": then} if then else {}),
+                then=then,
                 **({"unchained": unchained} if unchained else {}),
             )
             if pr_url:
