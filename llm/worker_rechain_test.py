@@ -80,11 +80,21 @@ class TestRechain(unittest.TestCase):
                 staged_paths(_DETAIL.basename, "mapping"),
             ],
         )
-        ((index_passed, _, step),) = publisher.worked
+        ((index_passed, _, step, _),) = publisher.worked
         self.assertTrue(index_passed)
         self.assertIsInstance(step, FollowOn)
         self.assertEqual(step.paths, staged_paths(_DETAIL.basename, "mapping"))
         publisher.publish.assert_not_called()
+
+    def test_the_reason_a_chain_learned_nothing_reaches_the_publisher(self):
+        worker, publisher = _worker(rechainable=True)
+        worker._chain_detail = MagicMock(return_value=(None, "other host"))
+
+        _process(worker)
+
+        ((_, _, step, reason),) = publisher.worked
+        self.assertIsNone(step)
+        self.assertEqual(reason, "other host")
 
     def test_a_board_pr_that_is_not_rechainable_learns_nothing(self):
         worker, publisher = _worker(rechainable=False)
@@ -128,7 +138,7 @@ class TestHtmlRechain(unittest.TestCase):
         worker._learn_extraction.assert_called_once_with(
             domain, record["source_url"], record["raw_content"]
         )
-        ((index_passed, _, step),) = publisher.worked
+        ((index_passed, _, step, _),) = publisher.worked
         self.assertTrue(index_passed)
         self.assertEqual(step.adapter_type, "extraction")
         self.assertEqual(step.paths, staged_paths(extraction.basename, "adapter"))

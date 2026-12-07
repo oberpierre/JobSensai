@@ -162,33 +162,37 @@ class Publisher:
         basename: str,
         kind: str,
         domain: str,
-        work: Callable[[], tuple[bool, str, FollowOn | None]],
+        work: Callable[[], tuple[bool, str, FollowOn | None, str]],
     ) -> bool:
         """Run *work* on the board's branch and commit what it learns on top of it.
 
         *work* returns whether the index gate passed on the branch as it stands, its
         output, which replace the report the PR body carries, and the follow-on it
-        learned, or None. The follow-on is pushed without force, so a head that moved
-        meanwhile rejects the push rather than losing a person's commit, and the PR
-        is marked ready when both gates are green. Returns whether a commit was pushed.
+        learned, or None, and why it learned none. The follow-on is pushed without
+        force, so a head that moved meanwhile rejects the push rather than losing a
+        person's commit, and the PR is marked ready when both gates are green. Returns
+        whether a commit was pushed.
         """
         branch = self.branch_for(basename, kind)
         staged: list[str] = []
         tried = ""
         outcome = "failed before a commit was pushed"
+        pushed = False
         try:
             self._fetch_branch(branch)
             self._git("checkout", "-B", branch, f"{self.remote}/{branch}")
             tried = self._git("rev-parse", "HEAD").stdout.strip()
-            index_passed, index_output, step = work()
+            index_passed, index_output, step, reason = work()
             if step is None:
-                outcome = "nothing learned"
+                outcome = f"nothing learned: {reason}"
                 return False
             staged = step.paths
             self._commit_artifact(
                 domain, step.adapter_type, step.kind, step.passed, step.paths
             )
             self._git("push", self.remote, branch)
+            pushed = True
+            outcome = "detail committed on top, PR update failed"
             self._update_body(branch, index_passed, index_output, step)
             ready = index_passed and step.passed
             if ready:
@@ -199,15 +203,15 @@ class Publisher:
                 else "detail committed on top, left a draft because a gate is red"
             )
             return True
-        except subprocess.CalledProcessError as exc:
+        except (subprocess.CalledProcessError, ValueError) as exc:
             logger.error(
                 "Rechain failed for %s: %s\nstdout:\n%s\nstderr:\n%s",
                 branch,
                 exc,
-                exc.stdout or "",
-                exc.stderr or "",
+                getattr(exc, "stdout", None) or "",
+                getattr(exc, "stderr", None) or "",
             )
-            return False
+            return pushed
         finally:
             self._restore_base_branch(staged)
             if tried:

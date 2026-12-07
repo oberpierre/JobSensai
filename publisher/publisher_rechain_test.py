@@ -117,7 +117,7 @@ class TestRechainWithRealGit(unittest.TestCase):
                 test_output="DETAIL-OUT",
                 notes="COMPANY-NOTE",
             )
-            return passed, "NEW-IDX", step
+            return passed, "NEW-IDX", step, ""
 
         return work
 
@@ -149,7 +149,10 @@ class TestRechainWithRealGit(unittest.TestCase):
         cases = {
             "committed": (self._work(), "ready"),
             "red": (self._work(step_passed=False), "draft"),
-            "nothing": (lambda: (True, "", None), "nothing learned"),
+            "nothing": (
+                lambda: (True, "", None, "one-shot run timed out"),
+                "nothing learned: one-shot run timed out",
+            ),
         }
         for name, (work, outcome) in cases.items():
             with self.subTest(name):
@@ -159,6 +162,40 @@ class TestRechainWithRealGit(unittest.TestCase):
                 (comment,) = gh.comments()
                 self.assertIn(self.reviewer, comment)
                 self.assertIn(outcome, comment)
+                _git(
+                    self.seed,
+                    "push",
+                    "-q",
+                    "-f",
+                    "origin",
+                    f"{self.reviewer}:{_BRANCH}",
+                )
+
+    def test_a_pr_update_failing_after_the_push_still_reports_the_push(self):
+        class Failing(_FakeGh):
+            def __init__(self, fail: str, *a, **k):
+                super().__init__(*a, **k)
+                self.fail = fail
+
+            def __call__(self, *args: str):
+                if args[:2] == ("pr", "view") and self.fail == "json":
+                    self.calls.append(args)
+                    return subprocess.CompletedProcess([], 0, stdout="not json")
+                if args[:2] == ("pr", self.fail):
+                    raise subprocess.CalledProcessError(1, "gh", "", "denied")
+                return super().__call__(*args)
+
+        for fail in ("view", "json", "ready"):
+            with self.subTest(fail):
+                gh = Failing(fail, files=["index.json"])
+                with patch.object(Publisher, "_gh", gh):
+                    pushed = self.publisher.rechain(
+                        _BASENAME, "mapping", "x.test", self._work()
+                    )
+                self.assertTrue(pushed)
+                (comment,) = gh.comments()
+                self.assertIn("PR update failed", comment)
+                self.assertNotIn("before a commit was pushed", comment)
                 _git(
                     self.seed,
                     "push",
