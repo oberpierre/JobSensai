@@ -4,11 +4,16 @@
 Usage:
     bazel run //scraper:sample_postings -- <start_url> <index_artifact_path>
 
+The artifact is an index mapping (.json) for an API board or a discovery adapter
+(.py) for an HTML board.
+
 Prints one line of JSON, a list of up to three records in Bronze's form
 (raw_content, content_type, source_url), so a learning run sees exactly what a
 crawl would store. Nothing is queued or persisted.
 """
 
+import importlib.util
+import inspect
 import json
 import sys
 from collections.abc import Iterator
@@ -18,7 +23,7 @@ from typing import Any
 import scrapy
 from scrapy.crawler import CrawlerProcess
 
-from adapters.adapters.base import IndexMapping
+from adapters.adapters.base import DiscoveryAdapter, IndexMapping
 from adapters.adapters.mapping import load_mapping_file
 from scraper.items import RawJobItem
 from scraper.spiders.discovery_spider import DiscoverySpider
@@ -26,14 +31,17 @@ from scraper.spiders.discovery_spider import DiscoverySpider
 SAMPLE_LIMIT = 3
 
 
-class _MappingRegistry:
-    """Answers every lookup with the one mapping under test."""
+class _FixedRegistry:
+    """Answers every lookup with the one artifact under test."""
 
-    def __init__(self, mapping: IndexMapping) -> None:
-        self._mapping = mapping
+    def __init__(self, artifact: IndexMapping | DiscoveryAdapter) -> None:
+        self._artifact = artifact
 
-    def get_index_mapping(self, url: str) -> IndexMapping:
-        return self._mapping
+    def get_index_mapping(self, url: str) -> IndexMapping | DiscoveryAdapter:
+        return self._artifact
+
+    def get_discovery_adapter(self, url: str) -> IndexMapping | DiscoveryAdapter:
+        return self._artifact
 
 
 class SamplingSpider(DiscoverySpider):
@@ -42,20 +50,34 @@ class SamplingSpider(DiscoverySpider):
     name = "sample_postings"
 
     def __init__(
-        self, start_url: str, mapping: IndexMapping, *args: Any, **kwargs: Any
+        self,
+        start_url: str,
+        mapping: IndexMapping | DiscoveryAdapter,
+        *args: Any,
+        **kwargs: Any,
     ) -> None:
         super().__init__(*args, **kwargs)
         self.start_url = start_url
-        self.registry = _MappingRegistry(mapping)  # type: ignore[assignment]
+        self.registry = _FixedRegistry(mapping)  # type: ignore[assignment]
         self.records: list[dict[str, str]] = []
         self._queued: list[scrapy.Request] = []
 
     def start_requests(self) -> Iterator[scrapy.Request]:
+        if isinstance(self.registry._artifact, DiscoveryAdapter):
+            yield scrapy.Request(self.start_url, callback=self.parse)
+            return
         yield scrapy.Request(
             self.start_url,
             callback=self.parse_api,
             meta={"stored_url": self.start_url},
         )
+
+    def parse(self, response: scrapy.http.Response) -> Iterator[scrapy.Request]:
+        for result in super().parse(response):
+            # Pagination is left alone, since one page holds enough postings.
+            if result.callback == self.parse_job:
+                self._queued.append(result.replace(errback=self._failed))
+        yield from self._next_requests()
 
     def parse_api(self, response: scrapy.http.Response) -> Iterator[scrapy.Request]:
         for result in super().parse_api(response):
@@ -90,6 +112,21 @@ class SamplingSpider(DiscoverySpider):
             yield self._queued.pop(0)
 
 
+def _load_artifact(path: Path) -> IndexMapping | DiscoveryAdapter:
+    """The mapping a .json file describes, or the adapter a .py file defines."""
+    if path.suffix != ".py":
+        return load_mapping_file(path)
+    spec = importlib.util.spec_from_file_location(path.stem, path)
+    if spec is None or spec.loader is None:
+        raise ValueError(f"cannot load {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    for _, cls in inspect.getmembers(module, inspect.isclass):
+        if issubclass(cls, DiscoveryAdapter) and cls is not DiscoveryAdapter:
+            return cls()
+    raise ValueError(f"{path} defines no DiscoveryAdapter")
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 3:
         print(
@@ -98,7 +135,7 @@ def main(argv: list[str]) -> int:
         return 2
     import scraper.settings as settings
 
-    mapping = load_mapping_file(Path(argv[2]))
+    mapping = _load_artifact(Path(argv[2]))
     conf = {k: v for k, v in vars(settings).items() if k.isupper()}
     # No pipeline: the records are printed, never pushed to Redis.
     conf.pop("ITEM_PIPELINES", None)

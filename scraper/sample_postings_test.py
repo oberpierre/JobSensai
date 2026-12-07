@@ -159,5 +159,76 @@ class TestSamplePostingsContentUrl(unittest.TestCase):
         self.assertTrue(next(iter(agents)).startswith("JobSensaiBot/1.0"))
 
 
+_ADAPTER = """
+from adapters.adapters.base import DiscoveryAdapter
+
+
+class AcmeDiscoveryAdapter(DiscoveryAdapter):
+    domains = ["127.0.0.1"]
+
+    def get_job_links(self, html, url):
+        return [url.rsplit("/", 1)[0] + f"/job/{i}" for i in (1, 2, 3, 4)]
+
+    def get_next_page_links(self, html, url):
+        return [url.rsplit("/", 1)[0] + "/listing?page=2"]
+"""
+
+
+class _HtmlBoard(BaseHTTPRequestHandler):
+    seen: list[str] = []
+
+    def do_GET(self):
+        type(self).seen.append(self.path)
+        if self.path == "/robots.txt":
+            self.send_response(404)
+            body = b""
+        else:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            body = f"<html>page {self.path}</html>".encode()
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+class TestSamplePostingsHtml(unittest.TestCase):
+    def test_sample_postings_fetches_html_detail_pages(self):
+        _HtmlBoard.seen = []
+        server = HTTPServer(("127.0.0.1", 0), _HtmlBoard)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        port = server.server_port
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = Path(tmp) / "acme_discovery_v1.py"
+            adapter.write_text(_ADAPTER)
+            result = subprocess.run(
+                [
+                    os.environ["SAMPLE_POSTINGS"],
+                    f"http://127.0.0.1:{port}/listing",
+                    str(adapter),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=90,
+                check=False,
+            )
+        self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+        records = json.loads(result.stdout.strip().splitlines()[-1])
+        self.assertEqual(
+            [r["source_url"] for r in records],
+            [f"http://127.0.0.1:{port}/job/{i}" for i in (1, 2, 3)],
+        )
+        self.assertEqual(
+            [r["raw_content"] for r in records],
+            [f"<html>page /job/{i}</html>" for i in (1, 2, 3)],
+        )
+        self.assertEqual({r["content_type"] for r in records}, {"text/html"})
+        self.assertNotIn("/listing?page=2", _HtmlBoard.seen)
+        self.assertNotIn("/job/4", _HtmlBoard.seen)
+
+
 if __name__ == "__main__":
     unittest.main()
