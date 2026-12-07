@@ -48,6 +48,7 @@ class SamplingSpider(DiscoverySpider):
         self.start_url = start_url
         self.registry = _MappingRegistry(mapping)  # type: ignore[assignment]
         self.records: list[dict[str, str]] = []
+        self._queued: list[scrapy.Request] = []
 
     def start_requests(self) -> Iterator[scrapy.Request]:
         yield scrapy.Request(
@@ -58,15 +59,35 @@ class SamplingSpider(DiscoverySpider):
 
     def parse_api(self, response: scrapy.http.Response) -> Iterator[scrapy.Request]:
         for result in super().parse_api(response):
-            if isinstance(result, RawJobItem) and len(self.records) < SAMPLE_LIMIT:
-                self.records.append(
-                    {
-                        "raw_content": result["raw_content"],
-                        "content_type": result["content_type"],
-                        "source_url": result["source_url"],
-                    }
-                )
-        return iter(())
+            if isinstance(result, RawJobItem):
+                self._keep(result)
+            elif result.callback == self.parse_job:
+                # Requests to a posting's own address go one by one, so a refused or
+                # failed address leaves its place to the next rather than to nothing.
+                self._queued.append(result.replace(errback=self._failed))
+        yield from self._next_requests()
+
+    def parse_job(self, response: scrapy.http.Response) -> Iterator[scrapy.Request]:
+        for item in super().parse_job(response):
+            self._keep(item)
+        yield from self._next_requests()
+
+    def _failed(self, failure: Any) -> Iterator[scrapy.Request]:
+        yield from self._next_requests()
+
+    def _keep(self, item: RawJobItem) -> None:
+        if len(self.records) < SAMPLE_LIMIT:
+            self.records.append(
+                {
+                    "raw_content": item["raw_content"],
+                    "content_type": item["content_type"],
+                    "source_url": item["source_url"],
+                }
+            )
+
+    def _next_requests(self) -> Iterator[scrapy.Request]:
+        if len(self.records) < SAMPLE_LIMIT and self._queued:
+            yield self._queued.pop(0)
 
 
 def main(argv: list[str]) -> int:
