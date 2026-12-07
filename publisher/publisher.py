@@ -9,8 +9,9 @@ authenticated ``gh`` are already configured.
 
 import json
 import logging
+import re
 import subprocess
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -114,6 +115,84 @@ class Publisher:
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
             logger.error("Unreadable PR files for %s: %s", branch, exc)
             return None
+
+    def is_rechainable(self, basename: str, kind: str, detail_path: str) -> bool:
+        """Whether the board's open PR lacks *detail_path* and a person pushed to it.
+
+        A head without the loop's trailer is a person's fix to the index, which the
+        detail has not yet been learned against. Anything undeterminable is False, so
+        the caller skips the rechain.
+        """
+        branch = self.branch_for(basename, kind)
+        try:
+            found = self._gh(
+                "pr", "list", "--head", branch, "--state", "open",
+                "--json", "files", "--limit", "1",
+            )  # fmt: skip
+            prs = json.loads(found.stdout or "[]")
+            if not prs:
+                return False
+            if any(f["path"] == detail_path for f in prs[0].get("files", [])):
+                return False
+            self._fetch_branch(branch)
+            message = self._git(
+                "log", "-1", "--format=%B", f"{self.remote}/{branch}"
+            ).stdout
+        except (subprocess.CalledProcessError, OSError, ValueError, KeyError) as exc:
+            logger.error("Could not check %s for a rechain: %s", branch, exc)
+            return False
+        return self.trailer not in message
+
+    def _fetch_branch(self, branch: str) -> None:
+        self._git(
+            "fetch",
+            self.remote,
+            f"+refs/heads/{branch}:refs/remotes/{self.remote}/{branch}",
+        )
+
+    def rechain(
+        self,
+        basename: str,
+        kind: str,
+        domain: str,
+        work: Callable[[], tuple[bool, FollowOn | None]],
+    ) -> bool:
+        """Run *work* on the board's branch and commit what it learns on top of it.
+
+        *work* returns whether the index gate passed on the branch as it stands, and
+        the follow-on it learned, or None. The follow-on is pushed without force, so
+        a head that moved meanwhile rejects the push rather than losing a person's
+        commit, and the PR is marked ready when both gates are green. Returns whether
+        a commit was pushed.
+        """
+        branch = self.branch_for(basename, kind)
+        staged: list[str] = []
+        try:
+            self._fetch_branch(branch)
+            self._git("checkout", "-B", branch, f"{self.remote}/{branch}")
+            index_passed, step = work()
+            if step is None:
+                return False
+            staged = step.paths
+            self._commit_artifact(
+                domain, step.adapter_type, step.kind, step.passed, step.paths
+            )
+            self._git("push", self.remote, branch)
+            self._update_body(branch, step)
+            if index_passed and step.passed:
+                self._gh("pr", "ready", branch)
+            return True
+        except subprocess.CalledProcessError as exc:
+            logger.error(
+                "Rechain failed for %s: %s\nstdout:\n%s\nstderr:\n%s",
+                branch,
+                exc,
+                exc.stdout or "",
+                exc.stderr or "",
+            )
+            return False
+        finally:
+            self._restore_base_branch(staged)
 
     def can_publish(self) -> bool:
         """Whether gh is authenticated well enough to open a PR."""
@@ -267,12 +346,39 @@ class Publisher:
             )
         # A rejected commit leaves the files staged, and a checkout carries staged
         # files along, so the operator's checkout would otherwise keep them staged.
+        if not paths:
+            return
         try:
             self._git("reset", "-q", "--", *paths)
         except subprocess.CalledProcessError as exc:
             logger.error(
                 "Could not unstage %s: %s\n%s", " ".join(paths), exc, exc.stderr or ""
             )
+
+    @staticmethod
+    def _section(
+        a_type: str, a_kind: str, a_passed: bool, a_output: str, a_notes: str
+    ) -> str:
+        a_state = "passing" if a_passed else "FAILING - needs review"
+        a_notes_block = f"{a_notes}\n\n" if a_notes else ""
+        return (
+            f"Test suite for the {a_type} {a_kind}: **{a_state}**\n\n"
+            f"{a_notes_block}```\n{a_output[-3000:]}\n```\n\n"
+        )
+
+    def _update_body(self, branch: str, step: FollowOn) -> None:
+        """Swap the PR body's no-detail reason for the follow-on's gate report."""
+        shown = self._gh("pr", "view", branch, "--json", "body")
+        body = json.loads(shown.stdout or "{}").get("body", "")
+        body = re.sub(r"\nNo detail artifact came with it:.*?\.\n", "\n", body)
+        body = (
+            body.rstrip("\n")
+            + "\n\n"
+            + self._section(
+                step.adapter_type, step.kind, step.passed, step.test_output, step.notes
+            )
+        )
+        self._gh("pr", "edit", branch, "--body", body)
 
     def _open_pr(
         self,
@@ -298,13 +404,8 @@ class Publisher:
             sections = [(adapter_type, kind, passed, test_output, notes)] + [
                 (s.adapter_type, s.kind, s.passed, s.test_output, s.notes) for s in then
             ]
-            for a_type, a_kind, a_passed, a_output, a_notes in sections:
-                a_state = "passing" if a_passed else "FAILING - needs review"
-                a_notes_block = f"{a_notes}\n\n" if a_notes else ""
-                body += (
-                    f"Test suite for the {a_type} {a_kind}: **{a_state}**\n\n"
-                    f"{a_notes_block}```\n{a_output[-3000:]}\n```\n\n"
-                )
+            for section in sections:
+                body += self._section(*section)
             passed = passed and all(s.passed for s in then)
         else:
             title = f"Add {adapter_type} {kind} for {domain}"

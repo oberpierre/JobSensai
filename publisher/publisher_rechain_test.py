@@ -1,0 +1,185 @@
+import json
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from publisher.publisher import AGENT_TRAILER, FollowOn, Publisher
+
+_BASENAME = "x_v1"
+_BRANCH = f"feature/mapping-{_BASENAME}"
+_DETAIL = "adapters/adapters/mappings/x_detail_v1.json"
+_GIT_ENV = {
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_AUTHOR_NAME": "Tester",
+    "GIT_AUTHOR_EMAIL": "tester@example.test",
+    "GIT_COMMITTER_NAME": "Tester",
+    "GIT_COMMITTER_EMAIL": "tester@example.test",
+}
+
+
+def _git(cwd: Path, *args: str) -> str:
+    result = subprocess.run(
+        ["git", *args], cwd=cwd, capture_output=True, text=True, check=True
+    )
+    return result.stdout.strip()
+
+
+def _commit(cwd: Path, name: str, message: str) -> str:
+    (cwd / name).parent.mkdir(parents=True, exist_ok=True)
+    (cwd / name).write_text(f"{message}\n")
+    _git(cwd, "add", name)
+    _git(cwd, "commit", "-q", "-m", message)
+    return _git(cwd, "rev-parse", "HEAD")
+
+
+_OLD_BODY = (
+    "Auto-generated index mapping.\n\nTest suite: **passing**\n\n```\nIDX\n```\n"
+    "\nNo detail artifact came with it: the one-shot run failed: boom.\n"
+)
+
+
+class _FakeGh:
+    def __init__(self, files: list[str]) -> None:
+        self.files = files
+        self.calls: list[tuple[str, ...]] = []
+
+    def __call__(self, *args: str) -> subprocess.CompletedProcess:
+        self.calls.append(args)
+        out = ""
+        if args[:2] == ("pr", "list"):
+            out = json.dumps([{"files": [{"path": p} for p in self.files]}])
+        elif args[:2] == ("pr", "view"):
+            out = json.dumps({"body": _OLD_BODY})
+        return subprocess.CompletedProcess([], 0, stdout=out, stderr="")
+
+    def edited_body(self) -> str:
+        (call,) = [c for c in self.calls if c[:2] == ("pr", "edit")]
+        return call[call.index("--body") + 1]
+
+    def readied(self) -> bool:
+        return any(call[:2] == ("pr", "ready") for call in self.calls)
+
+
+class TestRechainWithRealGit(unittest.TestCase):
+    def setUp(self):
+        env = patch.dict(os.environ, _GIT_ENV)
+        env.start()
+        self.addCleanup(env.stop)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        self.origin = root / "origin.git"
+        self.seed = root / "seed"
+        self.clone = root / "clone"
+        _git(root, "init", "-q", "--bare", "-b", "main", str(self.origin))
+        _git(root, "clone", "-q", str(self.origin), str(self.seed))
+        _git(self.seed, "checkout", "-q", "-b", "main")
+        _commit(self.seed, "notes.txt", "base")
+        _git(self.seed, "push", "-q", "origin", "main")
+        _git(self.seed, "checkout", "-q", "-b", _BRANCH)
+        _commit(self.seed, "index.json", f"loop index\n\n{AGENT_TRAILER}")
+        self.reviewer = _commit(self.seed, "fix.txt", "reviewer fixes the index")
+        _git(self.seed, "push", "-q", "origin", _BRANCH)
+        _git(root, "clone", "-q", "-b", "main", str(self.origin), str(self.clone))
+        self.publisher = Publisher(repo_root=self.clone, base_branch="main")
+
+    def _work(self, passed: bool = True, step_passed: bool = True):
+        def work():
+            self.assertEqual(
+                _git(self.clone, "rev-parse", "HEAD"), self.reviewer, "not on the tip"
+            )
+            self.assertTrue((self.clone / "fix.txt").exists())
+            (self.clone / _DETAIL).parent.mkdir(parents=True, exist_ok=True)
+            (self.clone / _DETAIL).write_text("{}\n")
+            step = FollowOn(
+                adapter_type="detail",
+                kind="mapping",
+                paths=[_DETAIL],
+                passed=step_passed,
+                test_output="DETAIL-OUT",
+                notes="COMPANY-NOTE",
+            )
+            return passed, step
+
+        return work
+
+    def test_rechain_pushes_on_top_without_force(self):
+        gh = _FakeGh(files=["index.json"])
+        with patch.object(Publisher, "_gh", gh):
+            pushed = self.publisher.rechain(
+                _BASENAME, "mapping", "x.test", self._work()
+            )
+
+        self.assertTrue(pushed)
+        self.assertEqual(_git(self.origin, "rev-parse", f"{_BRANCH}^"), self.reviewer)
+        self.assertIn(
+            _DETAIL, _git(self.origin, "show", "--name-only", _BRANCH).splitlines()
+        )
+        self.assertTrue(gh.readied())
+        body = gh.edited_body()
+        self.assertNotIn("No detail artifact", body)
+        self.assertIn("IDX", body)
+        self.assertIn("Test suite for the detail mapping: **passing**", body)
+        self.assertIn("COMPANY-NOTE", body)
+        self.assertIn("DETAIL-OUT", body)
+        self.assertEqual(_git(self.clone, "rev-parse", "--abbrev-ref", "HEAD"), "main")
+
+    def test_a_red_gate_commits_on_top_but_leaves_the_pr_a_draft(self):
+        for passed, step_passed in ((False, True), (True, False)):
+            with self.subTest(index_passed=passed, detail_passed=step_passed):
+                gh = _FakeGh(files=["index.json"])
+                with patch.object(Publisher, "_gh", gh):
+                    pushed = self.publisher.rechain(
+                        _BASENAME, "mapping", "x.test", self._work(passed, step_passed)
+                    )
+                self.assertTrue(pushed)
+                self.assertEqual(
+                    _git(self.origin, "rev-parse", f"{_BRANCH}^"), self.reviewer
+                )
+                self.assertFalse(gh.readied())
+                _git(
+                    self.seed,
+                    "push",
+                    "-q",
+                    "-f",
+                    "origin",
+                    f"{self.reviewer}:{_BRANCH}",
+                )
+
+    def test_a_head_that_moved_is_not_overwritten(self):
+        moved = _commit(self.seed, "later.txt", "a person pushed meanwhile")
+        work = self._work()
+
+        def work_after_move():
+            _git(self.seed, "push", "-q", "origin", _BRANCH)
+            return work()
+
+        with patch.object(Publisher, "_gh", _FakeGh(files=["index.json"])):
+            pushed = self.publisher.rechain(
+                _BASENAME, "mapping", "x.test", work_after_move
+            )
+
+        self.assertFalse(pushed)
+        self.assertEqual(_git(self.origin, "rev-parse", _BRANCH), moved)
+
+    def test_rechainable_only_for_a_head_the_loop_did_not_make(self):
+        with patch.object(Publisher, "_gh", _FakeGh(files=["index.json"])):
+            self.assertTrue(
+                self.publisher.is_rechainable(_BASENAME, "mapping", _DETAIL)
+            )
+            self.assertFalse(
+                self.publisher.is_rechainable(_BASENAME, "mapping", "index.json")
+            )
+            _commit(self.seed, "loop.txt", f"loop commit\n\n{AGENT_TRAILER}")
+            _git(self.seed, "push", "-q", "origin", _BRANCH)
+            self.assertFalse(
+                self.publisher.is_rechainable(_BASENAME, "mapping", _DETAIL)
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()

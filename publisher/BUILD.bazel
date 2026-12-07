@@ -21,3 +21,10 @@ py_test(
     imports = [".."],
     deps = [":publisher"],
 )
+
+py_test(
+    name = "publisher_rechain_test",
+    srcs = ["publisher_rechain_test.py"],
+    imports = [".."],
+    deps = [":publisher"],
+)

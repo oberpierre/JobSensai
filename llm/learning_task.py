@@ -16,6 +16,7 @@ from llm.adapter_files import (
     staged_paths,
 )
 from llm.board_chain import sample_postings
+from llm.board_rechain import BoardRechain
 from llm.learning_errors import TruthAgentUnreadable, UnlearnablePage
 from llm.mapping_learning import (
     budget_chars,
@@ -31,7 +32,7 @@ from publisher.publisher import FollowOn
 logger = logging.getLogger(__name__)
 
 
-class LearningTaskRunner:
+class LearningTaskRunner(BoardRechain):
     """Runs one learning task against the Redis client, publisher, lease methods,
     per-type learning flows and llm_url its host provides.
     """
@@ -329,6 +330,8 @@ class LearningTaskRunner:
                 return True
             if pr_state is True:
                 logger.info("Adapter %s already has a PR, skipping", names.basename)
+                if is_index:
+                    self._rechain(domain, url, names, kind, document, raw_html)
                 self.release_learning(domain, lease_type)
                 return False
 
