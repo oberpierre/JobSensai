@@ -1,0 +1,17 @@
+{
+  "jmespath": {
+    "title": "title",
+    "company_name": "'OpenAI'",
+    "employment_type": "employmentType",
+    "locations": "[location]",
+    "categories": "[department]",
+    "description": "markdown(descriptionHtml)",
+    "metadata": "{work_arrangement: workplaceType}",
+    "pay": "compensation.compensationTiers[0].components[0].{min: minValue, max: maxValue, currency: currencyCode, period: pay_period(interval)}"
+  },
+  "version": 1,
+  "type": "detail",
+  "domains": [
+    "api.ashbyhq.com"
+  ]
+}
