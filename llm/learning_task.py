@@ -2,14 +2,18 @@
 
 import json
 import logging
+from pathlib import Path
 from urllib.parse import urlsplit
 
+from llm import adapter_files
 from llm.adapter_files import (
+    MappingNames,
     _adapter_names,
     _mapping_names,
     board_basename,
     staged_paths,
 )
+from llm.board_chain import sample_postings
 from llm.learning_errors import TruthAgentUnreadable, UnlearnablePage
 from llm.mapping_learning import (
     budget_chars,
@@ -18,6 +22,7 @@ from llm.mapping_learning import (
     learn_mapping,
 )
 from llm.model import LLMModel, extraction_num_ctx, index_num_ctx
+from publisher.publisher import FollowOn
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +31,42 @@ class LearningTaskRunner:
     """Runs one learning task against the Redis client, publisher, lease methods,
     per-type learning flows and llm_url its host provides.
     """
+
+    def _sample_postings(self, start_url: str, index_path: Path) -> list[dict]:
+        return sample_postings(start_url, index_path)
+
+    def _chain_detail(
+        self, domain: str, url: str, index_names: MappingNames
+    ) -> FollowOn | None:
+        """Learn the board's detail mapping from a posting its index mapping finds.
+
+        None when anything about it fails, so the index publishes alone.
+        """
+        try:
+            record = self._sample_postings(
+                url, adapter_files._mapping_path(index_names)
+            )[0]
+            model = LLMModel(base_url=self.llm_url, num_ctx=extraction_num_ctx())
+            names, _ = learn_mapping(
+                model,
+                domain,
+                record["source_url"],
+                json.loads(record["raw_content"]),
+                "detail",
+            )
+            paths = staged_paths(names.basename, "mapping")
+            passed, output = self._run_adapter_tests(paths)
+            return FollowOn(
+                adapter_type="detail",
+                kind="mapping",
+                paths=paths,
+                passed=passed,
+                test_output=output,
+                notes=company_note(names),
+            )
+        except Exception as exc:
+            logger.error("Detail chain for %s did not run: %s", domain, exc)
+            return None
 
     def process_task(self, message: bytes, queue_name: str) -> bool:
         """Route a learning task to the generation flow for its artifact and type.
@@ -259,6 +300,12 @@ class LearningTaskRunner:
                 notes = company_note(names)
             elif mapping_type == "index":
                 notes = content_url_note(names)
+            # Only a green index leads on: a red one needs its reviewer first.
+            then: list[FollowOn] = []
+            if mapping_type == "index" and passed:
+                follow_on = self._chain_detail(domain, url, names)
+                if follow_on is not None:
+                    then.append(follow_on)
             # Red runs publish too as a draft PR carrying the failure for manual fixing.
             pr_url = self.publisher.publish(
                 basename=branch_basename,
@@ -270,6 +317,7 @@ class LearningTaskRunner:
                 paths=staged,
                 kind=kind,
                 notes=notes,
+                **({"then": then} if then else {}),
             )
             if pr_url:
                 logger.info("Opened PR for %s: %s", names.basename, pr_url)
