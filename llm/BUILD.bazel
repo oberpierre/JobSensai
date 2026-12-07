@@ -53,6 +53,22 @@ py_library(
 )
 
 py_library(
+    name = "board_chain",
+    srcs = ["board_chain.py"],
+    imports = [".."],
+    deps = ["@rules_python//python/runfiles"],
+    visibility = ["//visibility:public"],
+)
+
+py_library(
+    name = "paging_probe",
+    srcs = ["paging_probe.py"],
+    imports = [".."],
+    deps = [":adapter_files"],
+    visibility = ["//visibility:public"],
+)
+
+py_library(
     name = "learning_errors",
     srcs = ["learning_errors.py"],
     imports = [".."],
@@ -73,14 +89,29 @@ py_library(
 )
 
 py_library(
+    name = "board_rechain",
+    srcs = ["board_rechain.py"],
+    imports = [".."],
+    deps = [
+        ":adapter_files",
+        "//publisher:publisher",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+py_library(
     name = "learning_task",
     srcs = ["learning_task.py"],
     imports = [".."],
     deps = [
         ":adapter_files",
+        ":board_chain",
+        ":board_rechain",
         ":learning_errors",
         ":mapping_learning",
         ":model",
+        ":paging_probe",
+        "//publisher:publisher",
     ],
     visibility = ["//visibility:public"],
 )
@@ -115,7 +146,7 @@ py_binary(
     srcs = ["worker_main.py"],
     main = "worker_main.py",
     imports = [".."],
-    data = ["//:env"],
+    data = ["//:env", "//scraper:sample_postings"],
     deps = [":worker_lib"],
     visibility = ["//visibility:public"],
 )
@@ -154,6 +185,70 @@ py_test(
 )
 
 py_test(
+    name = "worker_board_branch_test",
+    srcs = ["worker_board_branch_test.py"],
+    imports = [".."],
+    deps = [
+        ":worker_lib",
+        "//publisher",
+        "@pip//redis",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+py_test(
+    name = "worker_board_chain_test",
+    srcs = ["worker_board_chain_test.py"],
+    imports = [".."],
+    deps = [
+        ":worker_lib",
+        "@pip//redis",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+py_test(
+    name = "worker_rechain_test",
+    srcs = ["worker_rechain_test.py"],
+    imports = [".."],
+    deps = [
+        ":worker_lib",
+        "@pip//redis",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+py_test(
+    name = "worker_html_chain_test",
+    srcs = ["worker_html_chain_test.py"],
+    imports = [".."],
+    deps = [
+        ":worker_lib",
+        "@pip//redis",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+py_test(
+    name = "worker_paging_probe_test",
+    srcs = ["worker_paging_probe_test.py"],
+    imports = [".."],
+    deps = [
+        ":worker_lib",
+        "@pip//redis",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+py_test(
+    name = "board_chain_test",
+    srcs = ["board_chain_test.py"],
+    imports = [".."],
+    deps = [":board_chain"],
+    visibility = ["//visibility:public"],
+)
+
+py_test(
     name = "worker_detail_company_test",
     srcs = ["worker_detail_company_test.py"],
     imports = [".."],
@@ -178,6 +273,17 @@ py_test(
 py_test(
     name = "mapping_learning_test",
     srcs = ["mapping_learning_test.py"],
+    imports = [".."],
+    deps = [
+        ":mapping_learning",
+        "//adapters:adapters",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+py_test(
+    name = "mapping_paging_test",
+    srcs = ["mapping_paging_test.py"],
     imports = [".."],
     deps = [
         ":mapping_learning",

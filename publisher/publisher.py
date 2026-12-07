@@ -7,9 +7,14 @@ base and commits only its own paths. Assumes ``git`` push credentials and an
 authenticated ``gh`` are already configured.
 """
 
+import json
 import logging
 import subprocess
+from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
+
+from publisher.rechain import RechainMixin
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +25,19 @@ logger = logging.getLogger(__name__)
 AGENT_TRAILER = "Co-Authored-By: JobSensai Agent <agent@jobsensai.oberpierre.com>"
 
 
-class Publisher:
+@dataclass(frozen=True)
+class FollowOn:
+    """A further artifact committed on the branch after the first, in the same PR."""
+
+    adapter_type: str
+    kind: str
+    paths: list[str]
+    passed: bool
+    test_output: str
+    notes: str = ""
+
+
+class Publisher(RechainMixin):
     def __init__(
         self,
         repo_root: Path,
@@ -37,18 +54,42 @@ class Publisher:
         """The branch one artifact publishes on."""
         return f"feature/{kind}-{basename}"
 
-    def has_existing_pr(self, basename: str, kind: str) -> bool | None:
+    def has_existing_pr(
+        self,
+        basename: str,
+        kind: str,
+        *,
+        also: Sequence[str] = (),
+        board: tuple[str, str] | None = None,
+    ) -> bool | None:
         """Whether a PR was ever opened for *basename*, None when undeterminable.
 
         Closed PRs count. A human closing a generated adapter is a decision not to take
         it, and since generation is deterministic enough to produce the same adapter
         again, re-opening it would re-submit work that was already rejected.
 
+        A PR on any branch of the *also* basenames, in the same kind, counts too, so a
+        board published under an earlier branch name stays published.
+
+        *board* is a (basename, path) pair whose branch counts only when one of its
+        PRs carries *path*, so a board PR holding just the index leaves the detail
+        artifact unpublished.
+
         None (GitHub unreachable, unauthenticated, rate-limited) is deliberately
         distinct from False: unknown fails open, so the caller requeues the task
-        rather than dropping it.
+        rather than dropping it. A PR found on one branch outranks an unknown on
+        another.
         """
-        branch = self.branch_for(basename, kind)
+        answers = [
+            self._head_has_pr(self.branch_for(name, kind)) for name in (basename, *also)
+        ]
+        if board is not None:
+            answers.append(self._head_has_pr(self.branch_for(board[0], kind), board[1]))
+        if True in answers:
+            return True
+        return None if None in answers else False
+
+    def _head_has_pr(self, branch: str, path: str | None = None) -> bool | None:
         try:
             result = self._gh(
                 "pr",
@@ -58,14 +99,23 @@ class Publisher:
                 "--state",
                 "all",
                 "--json",
-                "number",
+                "number" if path is None else "files",
                 "--limit",
-                "1",
+                "1" if path is None else "100",
             )
         except (subprocess.CalledProcessError, OSError) as exc:
             logger.error("Could not determine PR state for %s: %s", branch, exc)
             return None
-        return result.stdout.strip() not in ("", "[]")
+        if path is None:
+            return result.stdout.strip() not in ("", "[]")
+        try:
+            prs = json.loads(result.stdout or "[]")
+            return any(
+                file["path"] == path for pr in prs for file in pr.get("files", [])
+            )
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            logger.error("Unreadable PR files for %s: %s", branch, exc)
+            return None
 
     def can_publish(self) -> bool:
         """Whether gh is authenticated well enough to open a PR."""
@@ -130,12 +180,15 @@ class Publisher:
         paths: list[str],
         kind: str,
         notes: str = "",
+        then: Sequence[FollowOn] = (),
+        unchained: str = "",
     ) -> str | None:
         """Branch, commit the given paths, push, and open a PR, returning its URL.
 
-        The PR is opened as a draft when *passed* is False. One branch introduces
-        exactly one artifact, whose files are exactly *paths*, because a pathspec
-        that matches nothing makes `git add` fail rather than no-op. Returns None if
+        The branch carries the artifact whose files are exactly *paths*, because a
+        pathspec that matches nothing makes `git add` fail rather than no-op, and
+        each artifact of *then* as a further commit. The PR is a draft when any of
+        their gates is red or *unchained* is set. Returns None if
         any git/gh step fails (logged, not raised to the caller). A red commit skips
         the clone's hooks because they reject exactly the unfinished artifact a draft
         PR exists to carry. It branches off the freshly fetched remote base, so local
@@ -143,18 +196,17 @@ class Publisher:
         with its paths unstaged.
         """
         branch = self.branch_for(basename, kind)
-        # Risk token mirrors the gate: validated (^) when green, broken (@) when red.
-        risk = "^" if passed else "@"
-        subject = f"{risk} F Add a generated {adapter_type} {kind} for {domain}"
+        all_paths = [*paths, *(path for step in then for path in step.paths)]
         try:
             self._fetch_base()
             # -B resets an existing local branch: a run that died between branching and
             # pushing leaves one behind that no remote PR check can see.
             self._git("checkout", "-B", branch, f"{self.remote}/{self.base_branch}")
-            self._git("add", "--", *paths)
-            # The pathspec commits only the artifact even when something else is staged.
-            commit = ["commit"] if passed else ["commit", "--no-verify"]
-            self._git(*commit, "-m", subject, "-m", self.trailer, "--", *paths)
+            self._commit_artifact(domain, adapter_type, kind, passed, paths)
+            for step in then:
+                self._commit_artifact(
+                    domain, step.adapter_type, step.kind, step.passed, step.paths
+                )
             # A remote branch with no PR is an earlier attempt whose PR never opened.
             # This commit does not descend from it, so a plain push would be rejected.
             # The recheck matters because another learner may have opened a PR since.
@@ -178,6 +230,8 @@ class Publisher:
                 model_name,
                 kind,
                 notes,
+                then,
+                unchained,
             )
         except subprocess.CalledProcessError as exc:
             logger.error(
@@ -189,7 +243,18 @@ class Publisher:
             )
             return None
         finally:
-            self._restore_base_branch(paths)
+            self._restore_base_branch(all_paths)
+
+    def _commit_artifact(
+        self, domain: str, adapter_type: str, kind: str, passed: bool, paths: list[str]
+    ) -> None:
+        # Risk token mirrors the gate: validated (^) when green, broken (@) when red.
+        risk = "^" if passed else "@"
+        subject = f"{risk} F Add a generated {adapter_type} {kind} for {domain}"
+        self._git("add", "--", *paths)
+        # The pathspec commits only the artifact even when something else is staged.
+        commit = ["commit"] if passed else ["commit", "--no-verify"]
+        self._git(*commit, "-m", subject, "-m", self.trailer, "--", *paths)
 
     def _restore_base_branch(self, paths: list[str]) -> None:
         """Return to the local base branch with this publish's paths unstaged."""
@@ -204,12 +269,25 @@ class Publisher:
             )
         # A rejected commit leaves the files staged, and a checkout carries staged
         # files along, so the operator's checkout would otherwise keep them staged.
+        if not paths:
+            return
         try:
             self._git("reset", "-q", "--", *paths)
         except subprocess.CalledProcessError as exc:
             logger.error(
                 "Could not unstage %s: %s\n%s", " ".join(paths), exc, exc.stderr or ""
             )
+
+    @staticmethod
+    def _section(
+        a_type: str, a_kind: str, a_passed: bool, a_output: str, a_notes: str
+    ) -> str:
+        a_state = "passing" if a_passed else "FAILING - needs review"
+        a_notes_block = f"{a_notes}\n\n" if a_notes else ""
+        return (
+            f"Test suite for the {a_type} {a_kind}: **{a_state}**\n\n"
+            f"{a_notes_block}```\n{a_output[-3000:]}\n```\n\n"
+        )
 
     def _open_pr(
         self,
@@ -221,17 +299,37 @@ class Publisher:
         model_name: str,
         kind: str,
         notes: str,
+        then: Sequence[FollowOn] = (),
+        unchained: str = "",
     ) -> str:
-        title = f"Add {adapter_type} {kind} for {domain}"
-        state = "passing" if passed else "FAILING - needs review"
-        notes_block = f"{notes}\n\n" if notes else ""
-        body = (
-            f"Auto-generated {adapter_type} {kind} for `{domain}`.\n\n"
-            f"Test suite: **{state}**\n\n"
-            f"Generated by `{model_name}`.\n\n"
-            f"{notes_block}"
-            f"```\n{test_output[-3000:]}\n```\n"
-        )
+        if then:
+            names = [
+                f"{adapter_type} {kind}",
+                *(f"{s.adapter_type} {s.kind}" for s in then),
+            ]
+            title = f"Add {' and '.join(names)} for {domain}"
+            body = f"Auto-generated {' and '.join(names)} for `{domain}`.\n\n"
+            body += f"Generated by `{model_name}`.\n\n"
+            sections = [(adapter_type, kind, passed, test_output, notes)] + [
+                (s.adapter_type, s.kind, s.passed, s.test_output, s.notes) for s in then
+            ]
+            for section in sections:
+                body += self._section(*section)
+            passed = passed and all(s.passed for s in then)
+        else:
+            title = f"Add {adapter_type} {kind} for {domain}"
+            state = "passing" if passed else "FAILING - needs review"
+            notes_block = f"{notes}\n\n" if notes else ""
+            body = (
+                f"Auto-generated {adapter_type} {kind} for `{domain}`.\n\n"
+                f"Test suite: **{state}**\n\n"
+                f"Generated by `{model_name}`.\n\n"
+                f"{notes_block}"
+                f"```\n{test_output[-3000:]}\n```\n"
+            )
+            if unchained:
+                body += f"\nNo detail artifact came with it: {unchained}.\n"
+                passed = False
         args = [
             "pr",
             "create",

@@ -105,6 +105,11 @@ def _mapping_names(domain: str, mapping_type: str, version: int = 1) -> MappingN
     return MappingNames(basename=basename, test_class=test_class)
 
 
+def board_basename(domain: str, version: int = 1) -> str:
+    """The basename of a board's shared branch, which every artifact of it rides."""
+    return f"{_domain_slug(domain)}_v{version}"
+
+
 def _adapter_names(domain: str, adapter_type: str, version: int = 1) -> AdapterNames:
     """Derive the file/module/class names for a generated adapter.
 
@@ -188,6 +193,10 @@ def _read_base_code() -> str:
 def _write_adapter(names: AdapterNames, adapter_src: str) -> None:
     """Write the finished adapter source the code agent produced."""
     (_ADAPTERS_DIR / f"{names.basename}.py").write_text(adapter_src)
+
+
+def _adapter_path(names: AdapterNames) -> Path:
+    return _ADAPTERS_DIR / f"{names.basename}.py"
 
 
 def _mapping_path(names: MappingNames) -> Path:

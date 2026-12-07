@@ -114,7 +114,7 @@ The learning worker consumes the two adapter-learning queues from Redis, generat
 
 - Ollama running with the model pulled, as in section 1.
 - An authenticated `gh`. The worker runs `gh auth status` before it consumes anything and exits non-zero with `Cannot publish` when that fails, so a missing credential costs a restart rather than a half-finished run.
-- A pushed base branch. The worker runs from your own checkout and publishes against `LEARNING_BASE_BRANCH`, which defaults to `main` and also means `main` when empty. Setting it in `.env` makes every restart inherit it. Each publish fetches that branch, creates `feature/<kind>-<basename>` off `origin/<branch>`, commits only the generated files, force-pushes it (replacing an earlier attempt whose PR was never opened), opens the PR against that branch, and returns the checkout to the local branch with nothing staged, so unpushed commits and edits never reach the PR.
+- A pushed base branch. The worker runs from your own checkout and publishes against `LEARNING_BASE_BRANCH`, which defaults to `main` and also means `main` when empty. Setting it in `.env` makes every restart inherit it. Each publish fetches that branch, creates the artifact's branch off `origin/<branch>`, commits only the generated files, force-pushes it (replacing an earlier attempt whose PR was never opened), opens the PR against that branch, and returns the checkout to the local branch with nothing staged, so unpushed commits and edits never reach the PR. A discovery or index task publishes on the board's branch, `feature/<kind>-<domain>_v<N>`, and goes on to learn the board's detail artifact in the same task, committing it second on that branch so one PR carries both. The PR is a draft when either gate is red, and also when the detail artifact did not come with it, in which case its body says why and the detail artifact is learned later from Bronze on its own branch. A board published under the earlier `_discovery_v<N>` or `_index_v<N>` branch counts as published.
 
 **Run it:**
 
@@ -128,7 +128,7 @@ At startup, after the `gh` check, it logs a line ending `HEAD vs origin/<branch>
 
 Never close a PR to get rid of it, because a closed PR counts as published and that board is never learned again. A PR the worker opened against the wrong base, because `LEARNING_BASE_BRANCH` was unset or wrong, means the first publish has already moved the checkout to that base. Stop the worker, check out the intended branch, fix the variable, then run `gh pr edit <number> --base <branch>`. A PR for a board you did not mean to learn is retargeted to `main` with `gh pr edit <number> --base main` and left for review there, since the deployed app enqueues learning tasks to the same Redis.
 
-CI runs only on PRs into `main`, so a PR against another base gets no CI. The reviewer checks out its branch and runs both `bazel test //adapters:adapter_test --test_filter=<the PR's test module>` and `bazel test //tools/lint:ruff_test` there before merging, and a `ruff_test` finding that names a file outside the PR is local clutter.
+CI runs only on PRs into `main`, so a PR against another base gets no CI. The reviewer checks out its branch and runs both `bazel test //adapters:adapter_test --test_filter=<the PR's test module>`, once for each test module the PR carries, which is two when the detail artifact came with it, and `bazel test //tools/lint:ruff_test` there before merging, and a `ruff_test` finding that names a file outside the PR is local clutter.
 
 **With a different model:**
 

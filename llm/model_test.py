@@ -149,6 +149,26 @@ class TestPromptBuilders(unittest.TestCase):
             self.assertIn("This response was cut to fit.", build(*args, trimmed=True))
             self.assertNotIn("This response was cut to fit.", build(*args))
 
+    def test_mapping_prompts_give_the_untrimmed_posting_count(self):
+        for build, args in (
+            (build_mapping_expected_prompt, ("index", "{}", _URL)),
+            (build_mapping_code_prompt, ("index", "{}", _DOMAINS, _URL)),
+        ):
+            prompt = build(*args, trimmed=True, untrimmed_count=884)
+            self.assertIn("884 postings", prompt)
+            self.assertNotIn("884", build(*args, trimmed=True))
+
+    def test_index_prompts_state_one_paging_rule(self):
+        for prompt in (
+            build_mapping_expected_prompt("index", "{}", _URL),
+            build_mapping_code_prompt("index", "{}", _DOMAINS, _URL),
+        ):
+            self.assertIn("paging signal", prompt)
+            self.assertIn("a total-pages key", prompt)
+            self.assertIn("a total of postings are never paging signals", prompt)
+            self.assertNotIn("cursor or total", prompt)
+            self.assertNotIn("Link header", prompt)
+
     def test_mapping_code_prompt_derives_the_step_and_never_writes_a_literal(self):
         prompt = build_mapping_code_prompt("index", "{}", _DOMAINS, _URL)
         self.assertIn("never write it as a literal", prompt)

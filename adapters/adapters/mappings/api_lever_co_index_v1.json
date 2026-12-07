@@ -1,0 +1,11 @@
+{
+  "jmespath": {
+    "postings": "[]",
+    "posting_url": "hostedUrl"
+  },
+  "version": 1,
+  "type": "index",
+  "domains": [
+    "api.lever.co"
+  ]
+}

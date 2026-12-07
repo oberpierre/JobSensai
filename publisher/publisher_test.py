@@ -1,3 +1,4 @@
+import json
 import subprocess
 import unittest
 from pathlib import Path
@@ -245,6 +246,73 @@ class TestHasExistingPr(unittest.TestCase):
         self.assertIn(f"feature/adapter-{_BASENAME}", cmd)
         # Includes closed PRs count
         self.assertIn("all", cmd)
+
+    @patch("publisher.publisher.subprocess.run")
+    def test_has_existing_pr_asks_for_board_and_legacy_heads(self, mock_run):
+        asked: list[str] = []
+        holding: set[str] = set()
+
+        def gh(args, **_kwargs):
+            head = args[args.index("--head") + 1]
+            asked.append(head)
+            return _ok('[{"number":3}]' if head in holding else "[]")
+
+        mock_run.side_effect = gh
+        legacy = "acme_com_discovery_v1"
+        self.assertIs(
+            self.pub.has_existing_pr("acme_com_v1", "adapter", also=(legacy,)), False
+        )
+        self.assertEqual(
+            asked, ["feature/adapter-acme_com_v1", f"feature/adapter-{legacy}"]
+        )
+
+        holding.add(f"feature/adapter-{legacy}")
+        self.assertIs(
+            self.pub.has_existing_pr("acme_com_v1", "adapter", also=(legacy,)), True
+        )
+
+        holding.clear()
+        mock_run.side_effect = subprocess.CalledProcessError(1, ["gh"])
+        self.assertIsNone(
+            self.pub.has_existing_pr("acme_com_v1", "adapter", also=(legacy,))
+        )
+
+    @patch("publisher.publisher.subprocess.run")
+    def test_board_head_counts_only_when_a_pr_carries_the_path(self, mock_run):
+        detail = "adapters/adapters/mappings/acme_com_detail_v1.json"
+        index = "adapters/adapters/mappings/acme_com_index_v1.json"
+
+        def has(files: list[str]):
+            body = json.dumps([{"files": [{"path": p} for p in files]}])
+            mock_run.side_effect = lambda args, **_kw: _ok(
+                body if "files" in args else "[]"
+            )
+            return self.pub.has_existing_pr(
+                "acme_com_detail_v1", "mapping", board=("acme_com_v1", detail)
+            )
+
+        self.assertIs(has([index]), False)
+        cmd = _commands(mock_run)[-1]
+        self.assertIn("feature/mapping-acme_com_v1", cmd)
+        self.assertEqual(cmd[cmd.index("--json") + 1], "files")
+        self.assertIs(has([index, detail]), True)
+
+        mock_run.side_effect = subprocess.CalledProcessError(1, ["gh"])
+        self.assertIsNone(
+            self.pub.has_existing_pr(
+                "acme_com_detail_v1", "mapping", board=("acme_com_v1", detail)
+            )
+        )
+
+    @patch("publisher.publisher.subprocess.run")
+    def test_a_pr_found_outranks_an_unanswered_head(self, mock_run):
+        def gh(args, **_kwargs):
+            if "feature/adapter-a_v1" in args:
+                raise subprocess.CalledProcessError(1, ["gh"])
+            return _ok('[{"number":3}]')
+
+        mock_run.side_effect = gh
+        self.assertIs(self.pub.has_existing_pr("a_v1", "adapter", also=("b",)), True)
 
     @patch("publisher.publisher.subprocess.run")
     def test_false_on_an_empty_list(self, mock_run):

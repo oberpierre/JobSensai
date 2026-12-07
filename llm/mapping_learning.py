@@ -9,7 +9,7 @@ import copy
 import html
 import json
 import logging
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 import jmespath
 
@@ -115,6 +115,7 @@ def _write_generated_mapping_document(
     url: str,
     text: str,
     trimmed: bool = False,
+    untrimmed_count: int | None = None,
 ) -> None:
     """Ask the code agent for the `jmespath` block and write the finished document.
 
@@ -122,7 +123,9 @@ def _write_generated_mapping_document(
     version/type/domains rather than trust what the model returned for them, since
     an invented hostname would otherwise produce a document that routes nothing.
     """
-    code_reply = model.generate_mapping(mapping_type, text, [domain], url, trimmed)
+    code_reply = model.generate_mapping(
+        mapping_type, text, [domain], url, trimmed, untrimmed_count=untrimmed_count
+    )
     parsed_code = parse_json_object(strip_code_fences(code_reply))
     if parsed_code == {}:
         # A reviewer's question is what the model produced, not what could be
@@ -164,15 +167,39 @@ def _content_urls_problem(content_urls: dict, job_links: list) -> str | None:
     return None
 
 
+def _has_key(node: object, key: str) -> bool:
+    if isinstance(node, dict):
+        return key in node or any(_has_key(child, key) for child in node.values())
+    if isinstance(node, list):
+        return any(_has_key(child, key) for child in node)
+    return False
+
+
+def _paging_signal_exists(evidence: str, document: dict | list, url: str) -> bool:
+    """Whether the cited signal is a request URL parameter or a key of the response.
+
+    Checked against the untrimmed response, because trimming drops array elements
+    and never the keys a cursor or total sits under.
+    """
+    if evidence in {name for name, _ in parse_qsl(urlsplit(url).query, True)}:
+        return True
+    key = evidence.split(".")[-1].replace("[]", "").strip("'\"` ")
+    return bool(key) and _has_key(document, key)
+
+
 def _learn_index_mapping(
     model: LLMModel, domain: str, url: str, document: dict | list
 ) -> tuple[MappingNames, str]:
     names = _mapping_names(domain, "index")
     _trimmed, trimmed_text = _trim_to_budget(document, budget_chars("index"))
     was_trimmed = trimmed_text != json.dumps(document, indent=2)
+    postings = _find_largest_array(document)
+    untrimmed_count = len(postings) if postings is not None else None
 
     truth = parse_json_object(
-        model.generate_mapping_expected("index", trimmed_text, url, was_trimmed)
+        model.generate_mapping_expected(
+            "index", trimmed_text, url, was_trimmed, untrimmed_count=untrimmed_count
+        )
     )
     if truth == {}:
         raise TruthAgentUnreadable("truth agent reply could not be parsed")
@@ -194,13 +221,25 @@ def _learn_index_mapping(
                 problem,
             )
     next_page_url = truth.get("next_page_url")
+    evidence = truth.get("next_page_evidence")
     if _is_stated(next_page_url, str, "next_page_url", names):
-        expected["next_page_url"] = next_page_url
+        if _is_stated(
+            evidence, str, "next_page_evidence", names
+        ) and _paging_signal_exists(evidence, document, url):
+            expected["next_page_url"] = next_page_url
+            expected["next_page_evidence"] = evidence
+        else:
+            logger.warning(
+                "Dropped next_page_url from the truth agent for %s: no paging "
+                "signal %r in the response or request URL",
+                names.basename,
+                evidence,
+            )
     _write_mapping_snapshot(
         names, "index.json", trimmed_text, expected, "IndexMappingSnapshotTest"
     )
     _write_generated_mapping_document(
-        names, model, "index", domain, url, trimmed_text, was_trimmed
+        names, model, "index", domain, url, trimmed_text, was_trimmed, untrimmed_count
     )
     return names, model.model_name
 
@@ -408,6 +447,28 @@ def content_url_note(names: MappingNames) -> str:
         "them from the response. Check each addresses the posting's content before "
         "merging."
     )
+
+
+def paging_note(names: MappingNames) -> str:
+    """What a reviewer is told about the next page an index mapping was pinned to."""
+    try:
+        expected = json.loads(
+            (
+                adapter_files._ADAPTERS_DIR
+                / "fixtures"
+                / names.basename
+                / "expected.json"
+            ).read_text()
+        )
+    except (OSError, ValueError) as exc:
+        logger.error("Could not check the paging of %s: %s", names.basename, exc)
+        return f"The paging could not be checked, so verify it by hand ({exc})."
+    evidence = (
+        expected.get("next_page_evidence") if isinstance(expected, dict) else None
+    )
+    if isinstance(evidence, str) and evidence:
+        return f"Paging evidence: `{evidence}`, found in the response or request URL."
+    return "Paging evidence: none: first page only."
 
 
 def learn_mapping(

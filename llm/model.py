@@ -242,8 +242,20 @@ _TRIM_NOTICE = (
 )
 
 
+def _trim_notice(trimmed: bool, untrimmed_count: int | None) -> str:
+    if not trimmed:
+        return ""
+    if untrimmed_count is None:
+        return _TRIM_NOTICE
+    return f"{_TRIM_NOTICE} The board returned {untrimmed_count} postings in all."
+
+
 def build_mapping_expected_prompt(
-    mapping_type: str, body: str, url: str, trimmed: bool = False
+    mapping_type: str,
+    body: str,
+    url: str,
+    trimmed: bool = False,
+    untrimmed_count: int | None = None,
 ) -> str:
     """Render the mapping truth-agent prompt asking for a grounded expected.json.
 
@@ -261,13 +273,18 @@ def build_mapping_expected_prompt(
         mapping_type=mapping_type,
         url=url,
         body=body,
-        trim_notice=_TRIM_NOTICE if trimmed else "",
+        trim_notice=_trim_notice(trimmed, untrimmed_count),
         silver_field_definitions=_SILVER_FIELD_DEFINITIONS,
     )
 
 
 def build_mapping_code_prompt(
-    mapping_type: str, body: str, domains: list[str], url: str, trimmed: bool = False
+    mapping_type: str,
+    body: str,
+    domains: list[str],
+    url: str,
+    trimmed: bool = False,
+    untrimmed_count: int | None = None,
 ) -> str:
     """Render the mapping code-agent prompt asking for a ``jmespath`` block.
 
@@ -281,7 +298,7 @@ def build_mapping_code_prompt(
         domains=list(domains),
         url=url,
         body=body,
-        trim_notice=_TRIM_NOTICE if trimmed else "",
+        trim_notice=_trim_notice(trimmed, untrimmed_count),
         silver_field_definitions=_SILVER_FIELD_DEFINITIONS,
     )
 
@@ -344,11 +361,18 @@ class LLMModel:
         )
 
     def generate_mapping_expected(
-        self, mapping_type: str, body: str, url: str, trimmed: bool = False
+        self,
+        mapping_type: str,
+        body: str,
+        url: str,
+        trimmed: bool = False,
+        untrimmed_count: int | None = None,
     ) -> str:
         """Generate the grounded snapshot (expected.json body) for a mapping."""
         return self.generate_response(
-            build_mapping_expected_prompt(mapping_type, body, url, trimmed)
+            build_mapping_expected_prompt(
+                mapping_type, body, url, trimmed, untrimmed_count
+            )
         )
 
     def generate_mapping(
@@ -358,8 +382,11 @@ class LLMModel:
         domains: list[str],
         url: str,
         trimmed: bool = False,
+        untrimmed_count: int | None = None,
     ) -> str:
         """Generate the mapping document's ``jmespath`` block."""
         return self.generate_response(
-            build_mapping_code_prompt(mapping_type, body, domains, url, trimmed)
+            build_mapping_code_prompt(
+                mapping_type, body, domains, url, trimmed, untrimmed_count
+            )
         )

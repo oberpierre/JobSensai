@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 
 from llm.worker import LLMWorker
 
+_NO_PAGING_NOTE = "Paging evidence: none: first page only."
 _DOMAIN = "careers.acme.com"
 _URL = "https://careers.acme.com/api/search?start=0"
 _JOB = "https://careers.acme.com/careers/job/1"
@@ -27,7 +28,7 @@ class _RecordingPublisher:
     def __init__(self) -> None:
         self.published: list[dict] = []
 
-    def has_existing_pr(self, basename: str, kind: str) -> bool:
+    def has_existing_pr(self, basename: str, kind: str, also=(), board=None) -> bool:
         return False
 
     def can_publish(self) -> bool:
@@ -77,13 +78,13 @@ class TestIndexMappingNamesItsInferredContentUrls(unittest.TestCase):
     def test_a_content_url_whose_path_is_in_the_response_adds_no_note(self):
         read = "https://careers.acme.com/api/v1/job/1/details"
         published = self._learn({"job_links": [_JOB], "content_urls": {_JOB: read}})
-        self.assertEqual(published["notes"], "")
+        self.assertEqual(published["notes"], _NO_PAGING_NOTE)
 
     def test_a_content_url_whose_path_and_query_are_in_the_response_adds_no_note(self):
         read = "https://careers.acme.com/api/v1/job/1/details?lang=en"
         self.assertIn("/api/v1/job/1/details?lang=en", json.dumps(_RESPONSE))
         published = self._learn({"job_links": [_JOB], "content_urls": {_JOB: read}})
-        self.assertEqual(published["notes"], "")
+        self.assertEqual(published["notes"], _NO_PAGING_NOTE)
 
     def test_a_content_url_whose_query_is_not_in_the_response_is_named(self):
         built = "https://careers.acme.com/api/v1/job/1/details?lang=fr"
@@ -92,7 +93,7 @@ class TestIndexMappingNamesItsInferredContentUrls(unittest.TestCase):
 
     def test_an_index_mapping_without_content_urls_adds_no_note(self):
         published = self._learn({"job_links": [_JOB]})
-        self.assertEqual(published["notes"], "")
+        self.assertEqual(published["notes"], _NO_PAGING_NOTE)
 
 
 if __name__ == "__main__":

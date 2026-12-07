@@ -6,6 +6,13 @@ py_library(
     name = "publisher",
     srcs = ["publisher.py"],
     imports = [".."],
+    deps = [":rechain"],
+)
+
+py_library(
+    name = "rechain",
+    srcs = ["rechain.py"],
+    imports = [".."],
 )
 
 py_test(
@@ -18,6 +25,13 @@ py_test(
 py_test(
     name = "publisher_git_test",
     srcs = ["publisher_git_test.py"],
+    imports = [".."],
+    deps = [":publisher"],
+)
+
+py_test(
+    name = "publisher_rechain_test",
+    srcs = ["publisher_rechain_test.py"],
     imports = [".."],
     deps = [":publisher"],
 )
