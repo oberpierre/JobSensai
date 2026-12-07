@@ -115,6 +115,14 @@ class SamplingSpider(DiscoverySpider):
             # The duplicate filter drops a repeated address without calling the errback.
             yield self._queued.pop(0).replace(dont_filter=True)
 
+    def _trigger_discovery_learning(self, response: scrapy.http.Response) -> None:
+        """Queues nothing, because a one-shot run must not feed the real queue."""
+
+    def _trigger_mapping_learning(
+        self, response: scrapy.http.Response, hostname: str
+    ) -> None:
+        """Queues nothing, for the same reason as the discovery trigger."""
+
 
 def _load_artifact(path: Path) -> IndexMapping | DiscoveryAdapter:
     """The mapping a .json file describes, or the adapter a .py file defines."""

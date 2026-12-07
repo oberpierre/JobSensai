@@ -1,5 +1,6 @@
 import json
 import os
+import socket
 import subprocess
 import tempfile
 import threading
@@ -314,6 +315,67 @@ class TestSamplePostingsOrdering(unittest.TestCase):
         records = _sample_content_feed(self, ["/d/1", "/d/1", "/d/2", "/d/3"])
         self.assertIn("<html>/d/2</html>", [r["raw_content"] for r in records])
         self.assertEqual(len(records), 3)
+
+
+class _RecordingRedis:
+    """Accepts connections and keeps every byte a client sends."""
+
+    def __init__(self) -> None:
+        self.received = b""
+        self.sock = socket.socket()
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(5)
+        self.port = self.sock.getsockname()[1]
+        threading.Thread(target=self._serve, daemon=True).start()
+
+    def _serve(self) -> None:
+        while True:
+            try:
+                conn, _ = self.sock.accept()
+            except OSError:
+                return
+            threading.Thread(target=self._handle, args=(conn,), daemon=True).start()
+
+    def _handle(self, conn: socket.socket) -> None:
+        with conn:
+            while data := conn.recv(65536):
+                self.received += data
+                conn.sendall(b":1\r\n")
+
+
+class TestSamplePostingsQueuesNothing(unittest.TestCase):
+    def test_sample_postings_pushes_no_learning_task_when_the_adapter_raises(self):
+        redis_stub = _RecordingRedis()
+        self.addCleanup(redis_stub.sock.close)
+        server = HTTPServer(("127.0.0.1", 0), _HtmlBoard)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        raising = _ADAPTER.replace(
+            "return [url.rsplit", "raise ValueError('x')\n        return [url.rsplit", 1
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = Path(tmp) / "acme_discovery_v1.py"
+            adapter.write_text(raising)
+            result = subprocess.run(
+                [
+                    os.environ["SAMPLE_POSTINGS"],
+                    f"http://127.0.0.1:{server.server_port}/listing",
+                    str(adapter),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=90,
+                check=False,
+                env={
+                    **os.environ,
+                    "REDIS_HOST": "127.0.0.1",
+                    "REDIS_PORT": str(redis_stub.port),
+                },
+            )
+        self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+        self.assertEqual(json.loads(result.stdout.strip().splitlines()[-1]), [])
+        self.assertNotIn(b"discovery_learning_tasks", redis_stub.received)
 
 
 if __name__ == "__main__":
