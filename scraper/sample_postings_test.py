@@ -70,6 +70,48 @@ class TestSamplePostings(unittest.TestCase):
         )
 
 
+class _PagedFeed(BaseHTTPRequestHandler):
+    def do_GET(self):
+        offset = 3 if "offset=3" in self.path else 0
+        jobs = [
+            {"id": i, "absolute_url": f"https://acme.test/{i}"}
+            for i in range(offset + 1, offset + 4)
+        ]
+        body = json.dumps({"jobs": jobs}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+class TestSamplePostingsCandidatePage(unittest.TestCase):
+    def test_sample_postings_fetches_a_candidate_page(self):
+        server = HTTPServer(("127.0.0.1", 0), _PagedFeed)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        base = f"http://127.0.0.1:{server.server_port}/feed"
+        with tempfile.TemporaryDirectory() as tmp:
+            index = Path(tmp) / "index.json"
+            index.write_text(json.dumps(_INDEX_MAPPING))
+            ids = {}
+            for label, url in (("first", base), ("candidate", f"{base}?offset=3")):
+                result = subprocess.run(
+                    [os.environ["SAMPLE_POSTINGS"], url, str(index)],
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                    check=False,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+                records = json.loads(result.stdout.strip().splitlines()[-1])
+                ids[label] = [json.loads(r["raw_content"])["id"] for r in records]
+        self.assertEqual(ids, {"first": [1, 2, 3], "candidate": [4, 5, 6]})
+
+
 class _ContentHost(BaseHTTPRequestHandler):
     """Answers a posting's first request 429 with a cookie, then 200 once it returns."""
 

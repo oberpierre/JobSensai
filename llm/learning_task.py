@@ -25,6 +25,7 @@ from llm.mapping_learning import (
     paging_note,
 )
 from llm.model import LLMModel, extraction_num_ctx, index_num_ctx
+from llm.paging_probe import probe_next_page
 from publisher.publisher import FollowOn
 
 logger = logging.getLogger(__name__)
@@ -344,6 +345,9 @@ class LearningTaskRunner:
             else:
                 names, model_name = self._learn_extraction(domain, url, raw_html)
             resolved_type = mapping_type if kind == "mapping" else adapter_type
+            probe_note = ""
+            if mapping_type == "index":
+                probe_note = probe_next_page(names, url, self._sample_postings)
 
             staged = staged_paths(names.basename, kind)
             passed, test_output = self._run_adapter_tests(staged)
@@ -361,7 +365,11 @@ class LearningTaskRunner:
             elif mapping_type == "index":
                 notes = " ".join(
                     note
-                    for note in (content_url_note(names), paging_note(names))
+                    for note in (
+                        content_url_note(names),
+                        paging_note(names),
+                        probe_note,
+                    )
                     if note
                 )
             then: list[FollowOn] = []
