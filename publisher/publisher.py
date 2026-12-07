@@ -178,11 +178,13 @@ class Publisher:
         tried = ""
         outcome = "failed before a commit was pushed"
         pushed = False
+        red = False
         try:
             self._fetch_branch(branch)
             self._git("checkout", "-B", branch, f"{self.remote}/{branch}")
             tried = self._git("rev-parse", "HEAD").stdout.strip()
             index_passed, index_output, step, reason = work()
+            red = not index_passed
             if step is None:
                 outcome = f"nothing learned: {reason}"
                 return False
@@ -192,6 +194,7 @@ class Publisher:
             )
             self._git("push", self.remote, branch)
             pushed = True
+            red = red or not step.passed
             outcome = "detail committed on top, PR update failed"
             self._update_body(branch, index_passed, index_output, step)
             ready = index_passed and step.passed
@@ -215,7 +218,24 @@ class Publisher:
         finally:
             self._restore_base_branch(staged)
             if tried:
+                if red:
+                    outcome += self._demote(branch)
                 self._comment_attempt(branch, tried, outcome)
+
+    def _demote(self, branch: str) -> str:
+        """Put a ready PR back to draft, treating an unreadable state as ready."""
+        try:
+            shown = self._gh("pr", "view", branch, "--json", "isDraft")
+            if json.loads(shown.stdout or "{}").get("isDraft") is True:
+                return ""
+        except (subprocess.CalledProcessError, ValueError, OSError):
+            pass
+        try:
+            self._gh("pr", "ready", branch, "--undo")
+        except (subprocess.CalledProcessError, OSError) as exc:
+            logger.error("Could not convert %s to draft: %s", branch, exc)
+            return "; conversion to draft failed"
+        return "; converted to draft"
 
     def _comment_attempt(self, branch: str, head: str, outcome: str) -> None:
         """Record the head tried, which stops the next crawl repeating the attempt."""

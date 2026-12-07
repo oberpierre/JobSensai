@@ -44,8 +44,14 @@ _OLD_BODY = (
 
 
 class _FakeGh:
-    def __init__(self, files: list[str], comments: list[str] | None = None) -> None:
+    def __init__(
+        self,
+        files: list[str],
+        comments: list[str] | None = None,
+        is_draft: bool = False,
+    ) -> None:
         self.files = files
+        self.is_draft = is_draft
         self.attempts = comments or []
         self.calls: list[tuple[str, ...]] = []
 
@@ -62,7 +68,7 @@ class _FakeGh:
                 ]
             )
         elif args[:2] == ("pr", "view"):
-            out = json.dumps({"body": _OLD_BODY})
+            out = json.dumps({"body": _OLD_BODY, "isDraft": self.is_draft})
         return subprocess.CompletedProcess([], 0, stdout=out, stderr="")
 
     def comments(self) -> list[str]:
@@ -75,7 +81,12 @@ class _FakeGh:
         return call[call.index("--body") + 1]
 
     def readied(self) -> bool:
-        return any(call[:2] == ("pr", "ready") for call in self.calls)
+        return any(
+            call[:2] == ("pr", "ready") and "--undo" not in call for call in self.calls
+        )
+
+    def undone(self) -> bool:
+        return any(c[:2] == ("pr", "ready") and "--undo" in c for c in self.calls)
 
 
 class TestRechainWithRealGit(unittest.TestCase):
@@ -134,6 +145,7 @@ class TestRechainWithRealGit(unittest.TestCase):
             _DETAIL, _git(self.origin, "show", "--name-only", _BRANCH).splitlines()
         )
         self.assertTrue(gh.readied())
+        self.assertFalse(gh.undone())
         body = gh.edited_body()
         self.assertNotIn("No detail artifact", body)
         self.assertIn("Test suite: **passing**", body)
@@ -162,6 +174,9 @@ class TestRechainWithRealGit(unittest.TestCase):
                 (comment,) = gh.comments()
                 self.assertIn(self.reviewer, comment)
                 self.assertIn(outcome, comment)
+                if name != "red":
+                    self.assertFalse(gh.undone())
+                    self.assertNotIn("converted", comment)
                 _git(
                     self.seed,
                     "push",
@@ -232,6 +247,65 @@ class TestRechainWithRealGit(unittest.TestCase):
                     _git(self.origin, "rev-parse", f"{_BRANCH}^"), self.reviewer
                 )
                 self.assertFalse(gh.readied())
+                _git(
+                    self.seed,
+                    "push",
+                    "-q",
+                    "-f",
+                    "origin",
+                    f"{self.reviewer}:{_BRANCH}",
+                )
+
+    def test_a_red_rechain_puts_a_ready_pr_back_to_draft(self):
+        class Failing(_FakeGh):
+            def __init__(self, fail: str, *a, **k):
+                super().__init__(*a, **k)
+                self.fail = fail
+
+            def __call__(self, *args: str):
+                if args[:2] == ("pr", "view") and self.fail == "json":
+                    self.calls.append(args)
+                    return subprocess.CompletedProcess([], 0, stdout="not json")
+                if args[:2] == ("pr", "view") and self.fail == "view":
+                    self.calls.append(args)
+                    raise subprocess.CalledProcessError(1, "gh", "", "denied")
+                if args[:2] == ("pr", "ready") and self.fail == "undo":
+                    self.calls.append(args)
+                    raise subprocess.CalledProcessError(1, "gh", "", "denied")
+                return super().__call__(*args)
+
+        nothing = lambda: (False, "", None, "one-shot run timed out")  # noqa: E731
+        cases = {
+            "red index, nothing learned": ("", nothing, False, "converted to draft"),
+            "red index, detail committed": ("", self._work(False), False, "converted"),
+            "red detail": ("", self._work(True, False), False, "converted to draft"),
+            "failing pr view": ("view", self._work(False), False, "converted to draft"),
+            "unparseable view": (
+                "json",
+                self._work(False),
+                False,
+                "converted to draft",
+            ),
+            "failing undo": (
+                "undo",
+                self._work(False),
+                False,
+                "conversion to draft failed",
+            ),
+            "already a draft": ("", self._work(False), True, ""),
+        }
+        for name, (fail, work, draft, said) in cases.items():
+            with self.subTest(name):
+                gh = Failing(fail, files=["index.json"], is_draft=draft)
+                with patch.object(Publisher, "_gh", gh):
+                    self.publisher.rechain(_BASENAME, "mapping", "x.test", work)
+                self.assertEqual(gh.undone(), not draft)
+                (comment,) = gh.comments()
+                if draft:
+                    self.assertNotIn("converted", comment)
+                    self.assertNotIn("conversion", comment)
+                else:
+                    self.assertIn(said, comment)
                 _git(
                     self.seed,
                     "push",
