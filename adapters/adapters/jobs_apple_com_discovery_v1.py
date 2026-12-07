@@ -18,10 +18,13 @@ class JobsAppleComDiscoveryAdapter(DiscoveryAdapter):
                 if not href:
                     continue
                 resolved = urljoin(url, href)
-                if "/en-us/details/" in resolved and "/locationPicker" not in resolved:
-                    if resolved not in seen:
-                        seen.add(resolved)
-                        results.append(resolved)
+                if (
+                    "/en-us/details/" in resolved
+                    and "/locationPicker" not in resolved
+                    and resolved not in seen
+                ):
+                    seen.add(resolved)
+                    results.append(resolved)
             return results
         except Exception:
             return []
@@ -38,13 +41,15 @@ class JobsAppleComDiscoveryAdapter(DiscoveryAdapter):
                 href = a.get("href", "")
                 resolved = urljoin(url, href)
                 # Pagination links typically contain page parameters or pagination paths
-                if any(
-                    marker in resolved.lower()
-                    for marker in ["?page=", "/page/", "next-page", "next_page"]
+                if (
+                    any(
+                        marker in resolved.lower()
+                        for marker in ["?page=", "/page/", "next-page", "next_page"]
+                    )
+                    and resolved not in seen
                 ):
-                    if resolved not in seen:
-                        seen.add(resolved)
-                        results.append(resolved)
+                    seen.add(resolved)
+                    results.append(resolved)
             return results
         except Exception:
             return []
