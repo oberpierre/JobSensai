@@ -105,6 +105,7 @@ ruff_test(
         "//publisher:publisher_git_test",
         "//publisher:publisher_rechain_test",
         "//publisher:publisher_test",
+        "//publisher:rechain",
         "//web:style_tokens_test",
     ],
 )

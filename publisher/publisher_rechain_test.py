@@ -278,7 +278,12 @@ class TestRechainWithRealGit(unittest.TestCase):
         cases = {
             "red index, nothing learned": ("", nothing, False, "converted to draft"),
             "red index, detail committed": ("", self._work(False), False, "converted"),
-            "red detail": ("", self._work(True, False), False, "converted to draft"),
+            "red detail": (
+                "",
+                self._work(True, False),
+                False,
+                "a gate is red; converted to draft",
+            ),
             "failing pr view": ("view", self._work(False), False, "converted to draft"),
             "unparseable view": (
                 "json",
@@ -301,6 +306,7 @@ class TestRechainWithRealGit(unittest.TestCase):
                     self.publisher.rechain(_BASENAME, "mapping", "x.test", work)
                 self.assertEqual(gh.undone(), not draft)
                 (comment,) = gh.comments()
+                self.assertNotIn("left a draft", comment)
                 if draft:
                     self.assertNotIn("converted", comment)
                     self.assertNotIn("conversion", comment)
