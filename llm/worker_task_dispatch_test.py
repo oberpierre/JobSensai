@@ -246,7 +246,12 @@ class TestProcessTask(unittest.TestCase):
         self._run_extraction_task(passed=True)
 
         self.mock_publisher.has_existing_pr.assert_called_once_with(
-            "newboard_com_extraction_v1", kind="adapter"
+            "newboard_com_extraction_v1",
+            kind="adapter",
+            board=(
+                "newboard_com_v1",
+                "adapters/adapters/newboard_com_extraction_v1.py",
+            ),
         )
         self.worker._learn_extraction.assert_not_called()
         self.mock_publisher.publish.assert_not_called()

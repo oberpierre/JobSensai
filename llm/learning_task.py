@@ -4,7 +4,12 @@ import json
 import logging
 from urllib.parse import urlsplit
 
-from llm.adapter_files import _adapter_names, _mapping_names, staged_paths
+from llm.adapter_files import (
+    _adapter_names,
+    _mapping_names,
+    board_basename,
+    staged_paths,
+)
 from llm.learning_errors import TruthAgentUnreadable, UnlearnablePage
 from llm.mapping_learning import (
     budget_chars,
@@ -185,7 +190,22 @@ class LearningTaskRunner:
                 if kind == "mapping"
                 else _adapter_names(domain, adapter_type)
             )
-            pr_state = self.publisher.has_existing_pr(names.basename, kind=kind)
+            # A discovery task's branch is the board's, with its own artifact's
+            # earlier branch also counting. A detail task keeps its own branch, and
+            # the board's counts only when its PR carries this detail artifact.
+            board = board_basename(domain)
+            is_index = lease_type in ("discovery", "index")
+            branch_basename = board if is_index else names.basename
+            if is_index:
+                pr_state = self.publisher.has_existing_pr(
+                    branch_basename, kind=kind, also=(names.basename,)
+                )
+            else:
+                pr_state = self.publisher.has_existing_pr(
+                    branch_basename,
+                    kind=kind,
+                    board=(board, staged_paths(names.basename, kind)[0]),
+                )
             if pr_state is None:
                 # Undeterminable is not "already published": the task would be lost
                 # for good, so it goes back on the queue instead of being dropped.
@@ -241,7 +261,7 @@ class LearningTaskRunner:
                 notes = content_url_note(names)
             # Red runs publish too as a draft PR carrying the failure for manual fixing.
             pr_url = self.publisher.publish(
-                basename=names.basename,
+                basename=branch_basename,
                 domain=domain,
                 adapter_type=resolved_type,
                 passed=passed,

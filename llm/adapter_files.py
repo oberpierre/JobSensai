@@ -105,6 +105,11 @@ def _mapping_names(domain: str, mapping_type: str, version: int = 1) -> MappingN
     return MappingNames(basename=basename, test_class=test_class)
 
 
+def board_basename(domain: str, version: int = 1) -> str:
+    """The basename of a board's shared branch, which every artifact of it rides."""
+    return f"{_domain_slug(domain)}_v{version}"
+
+
 def _adapter_names(domain: str, adapter_type: str, version: int = 1) -> AdapterNames:
     """Derive the file/module/class names for a generated adapter.
 

@@ -27,7 +27,7 @@ class _RecordingPublisher:
     def __init__(self) -> None:
         self.published: list[dict] = []
 
-    def has_existing_pr(self, basename: str, kind: str) -> bool:
+    def has_existing_pr(self, basename: str, kind: str, also=(), board=None) -> bool:
         return False
 
     def can_publish(self) -> bool:

@@ -22,6 +22,7 @@ ruff_test(
         "//llm:worker_learning_test",
         "//llm:worker_mapping_dispatch_test",
         "//llm:worker_detail_company_test",
+        "//llm:worker_board_branch_test",
         "//llm:worker_index_content_url_test",
         "//llm:adapter_files",
         "//llm:adapter_files_naming_test",

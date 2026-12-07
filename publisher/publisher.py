@@ -7,8 +7,10 @@ base and commits only its own paths. Assumes ``git`` push credentials and an
 authenticated ``gh`` are already configured.
 """
 
+import json
 import logging
 import subprocess
+from collections.abc import Sequence
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -37,18 +39,42 @@ class Publisher:
         """The branch one artifact publishes on."""
         return f"feature/{kind}-{basename}"
 
-    def has_existing_pr(self, basename: str, kind: str) -> bool | None:
+    def has_existing_pr(
+        self,
+        basename: str,
+        kind: str,
+        *,
+        also: Sequence[str] = (),
+        board: tuple[str, str] | None = None,
+    ) -> bool | None:
         """Whether a PR was ever opened for *basename*, None when undeterminable.
 
         Closed PRs count. A human closing a generated adapter is a decision not to take
         it, and since generation is deterministic enough to produce the same adapter
         again, re-opening it would re-submit work that was already rejected.
 
+        A PR on any branch of the *also* basenames, in the same kind, counts too, so a
+        board published under an earlier branch name stays published.
+
+        *board* is a (basename, path) pair whose branch counts only when one of its
+        PRs carries *path*, so a board PR holding just the index leaves the detail
+        artifact unpublished.
+
         None (GitHub unreachable, unauthenticated, rate-limited) is deliberately
         distinct from False: unknown fails open, so the caller requeues the task
-        rather than dropping it.
+        rather than dropping it. A PR found on one branch outranks an unknown on
+        another.
         """
-        branch = self.branch_for(basename, kind)
+        answers = [
+            self._head_has_pr(self.branch_for(name, kind)) for name in (basename, *also)
+        ]
+        if board is not None:
+            answers.append(self._head_has_pr(self.branch_for(board[0], kind), board[1]))
+        if True in answers:
+            return True
+        return None if None in answers else False
+
+    def _head_has_pr(self, branch: str, path: str | None = None) -> bool | None:
         try:
             result = self._gh(
                 "pr",
@@ -58,14 +84,23 @@ class Publisher:
                 "--state",
                 "all",
                 "--json",
-                "number",
+                "number" if path is None else "files",
                 "--limit",
-                "1",
+                "1" if path is None else "100",
             )
         except (subprocess.CalledProcessError, OSError) as exc:
             logger.error("Could not determine PR state for %s: %s", branch, exc)
             return None
-        return result.stdout.strip() not in ("", "[]")
+        if path is None:
+            return result.stdout.strip() not in ("", "[]")
+        try:
+            prs = json.loads(result.stdout or "[]")
+            return any(
+                file["path"] == path for pr in prs for file in pr.get("files", [])
+            )
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            logger.error("Unreadable PR files for %s: %s", branch, exc)
+            return None
 
     def can_publish(self) -> bool:
         """Whether gh is authenticated well enough to open a PR."""
