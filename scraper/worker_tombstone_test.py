@@ -1,6 +1,8 @@
+import json
 import unittest
 import uuid
 from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -76,6 +78,32 @@ class TombstoneSilverTest(unittest.TestCase):
         self.assertTrue(self._closed("https://x/other-spider"))
         self.assertFalse(self._closed("https://x/live"))
         self.assertFalse(self._closed("https://x/no-raw"))
+
+    def test_a_posting_seen_again_reopens_its_silver_row(self) -> None:
+        runs = self._runs("google")
+        self._posting("https://x/back", runs[3], tombstoned=True)
+        self._posting("https://x/gone", runs[3], tombstoned=True)
+        self.worker._perform_tombstoning(self.session, runs[0].id)
+        self.assertTrue(self._closed("https://x/back"))
+
+        message = json.dumps(
+            {
+                "type": "ITEM",
+                "run_id": str(runs[0].id),
+                "item": {
+                    "url": "https://x/back",
+                    "raw_content": "<html></html>",
+                    "content_type": "text/html",
+                    "source_url": "https://x/back",
+                    "metadata": {"spider": "google"},
+                },
+            }
+        )
+        with patch("scraper.worker.SessionLocal", return_value=self.session):
+            self.worker.process_message(message)
+
+        self.assertFalse(self._closed("https://x/back"))
+        self.assertTrue(self._closed("https://x/gone"))
 
 
 if __name__ == "__main__":

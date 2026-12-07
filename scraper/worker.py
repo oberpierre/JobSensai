@@ -164,6 +164,11 @@ class JobWorker:
             if existing.deleted_at:
                 logger.info(f"Reviving item: {url}")
                 existing.deleted_at = None
+                session.execute(
+                    update(JobPosting)
+                    .where(JobPosting.url == url)
+                    .values(deleted_at=None)
+                )
         else:
             new_posting = RawJobPosting(
                 url=url,
