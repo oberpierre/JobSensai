@@ -1,0 +1,16 @@
+{
+  "jmespath": {
+    "title": "text",
+    "company_name": "'Crypto.com'",
+    "employment_type": "categories.commitment",
+    "locations": "categories.allLocations",
+    "categories": "categories.[department, team]",
+    "description": "markdown(join('', [not_null(description, ''), join('', lists[].join('', ['<h3>', not_null(text, ''), '</h3><ul>', not_null(content, ''), '</ul>'])), not_null(additional, '')]))",
+    "metadata": "{work_arrangement: workplaceType}"
+  },
+  "version": 1,
+  "type": "detail",
+  "domains": [
+    "api.lever.co"
+  ]
+}
