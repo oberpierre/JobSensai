@@ -183,15 +183,15 @@ class Publisher:
     ) -> str | None:
         """Branch, commit the given paths, push, and open a PR, returning its URL.
 
-        The PR is opened as a draft when *passed* is False. One branch introduces
-        exactly one artifact, whose files are exactly *paths*, because a pathspec
-        that matches nothing makes `git add` fail rather than no-op. Returns None if
+        The branch carries the artifact whose files are exactly *paths*, because a
+        pathspec that matches nothing makes `git add` fail rather than no-op, and
+        each artifact of *then* as a further commit. The PR is a draft when any of
+        their gates is red or *unchained* is set. Returns None if
         any git/gh step fails (logged, not raised to the caller). A red commit skips
         the clone's hooks because they reject exactly the unfinished artifact a draft
         PR exists to carry. It branches off the freshly fetched remote base, so local
         commits and edits never reach the PR, and returns to the local base branch
-        with its paths unstaged. Each artifact of *then* is a further commit on the
-        same branch, and a red gate in any of them makes the PR a draft.
+        with its paths unstaged.
         """
         branch = self.branch_for(basename, kind)
         all_paths = [*paths, *(path for step in then for path in step.paths)]
