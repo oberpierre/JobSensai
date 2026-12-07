@@ -1,0 +1,11 @@
+{
+  "jmespath": {
+    "postings": "jobs[]",
+    "posting_url": "jobUrl"
+  },
+  "version": 1,
+  "type": "index",
+  "domains": [
+    "api.ashbyhq.com"
+  ]
+}
