@@ -195,6 +195,10 @@ def _write_adapter(names: AdapterNames, adapter_src: str) -> None:
     (_ADAPTERS_DIR / f"{names.basename}.py").write_text(adapter_src)
 
 
+def _adapter_path(names: AdapterNames) -> Path:
+    return _ADAPTERS_DIR / f"{names.basename}.py"
+
+
 def _mapping_path(names: MappingNames) -> Path:
     return _ADAPTERS_DIR / "mappings" / f"{names.basename}.json"
 

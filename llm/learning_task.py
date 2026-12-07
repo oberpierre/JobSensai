@@ -2,11 +2,13 @@
 
 import json
 import logging
+from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from llm import adapter_files
 from llm.adapter_files import (
+    AdapterNames,
     MappingNames,
     _adapter_names,
     _mapping_names,
@@ -38,18 +40,22 @@ class LearningTaskRunner:
     def _sample_postings(self, start_url: str, index_path: Path) -> list[dict]:
         return sample_postings(start_url, index_path)
 
-    def _chain_detail(
-        self, domain: str, url: str, index_names: MappingNames, index_body: object
+    def _chain(
+        self,
+        domain: str,
+        url: str,
+        artifact_path: Path,
+        noun: str,
+        is_index_response: Callable[[str], bool],
+        learn: Callable[[str, str], FollowOn],
     ) -> tuple[FollowOn | None, str]:
-        """Learn the board's detail mapping from a posting its index mapping finds.
+        """Learn the board's detail artifact from a posting its index artifact finds.
 
         Returns the follow-on, or None with the reason there is none, so the index
         publishes alone and its pull request can say why.
         """
         try:
-            records = self._sample_postings(
-                url, adapter_files._mapping_path(index_names)
-            )
+            records = self._sample_postings(url, artifact_path)
         except Exception as exc:
             logger.error("Detail chain for %s did not run: %s", domain, exc)
             return None, f"the one-shot run failed: {exc}"
@@ -66,29 +72,64 @@ class LearningTaskRunner:
                 if urlsplit(source).hostname != domain:
                     reason = f"the posting body came from another host, {source}"
                     continue
-                document = json.loads(raw)
-                if document == index_body:
+                if is_index_response(raw):
                     reason = "the posting body was the index response itself"
                     continue
-                model = LLMModel(base_url=self.llm_url, num_ctx=extraction_num_ctx())
-                names, _ = learn_mapping(model, domain, source, document, "detail")
-                paths = staged_paths(names.basename, "mapping")
-                passed, output = self._run_adapter_tests(paths)
-                return (
-                    FollowOn(
-                        adapter_type="detail",
-                        kind="mapping",
-                        paths=paths,
-                        passed=passed,
-                        test_output=output,
-                        notes=company_note(names),
-                    ),
-                    "",
-                )
+                return learn(raw, source), ""
             except Exception as exc:
                 logger.error("Detail chain for %s failed on a body: %s", domain, exc)
-                reason = f"learning the detail mapping failed: {exc}"
+                reason = f"learning the {noun} failed: {exc}"
         return None, reason
+
+    def _chain_detail(
+        self, domain: str, url: str, index_names: MappingNames, index_body: object
+    ) -> tuple[FollowOn | None, str]:
+        def learn(raw: str, source: str) -> FollowOn:
+            model = LLMModel(base_url=self.llm_url, num_ctx=extraction_num_ctx())
+            names, _ = learn_mapping(model, domain, source, json.loads(raw), "detail")
+            paths = staged_paths(names.basename, "mapping")
+            passed, output = self._run_adapter_tests(paths)
+            return FollowOn(
+                adapter_type="detail",
+                kind="mapping",
+                paths=paths,
+                passed=passed,
+                test_output=output,
+                notes=company_note(names),
+            )
+
+        return self._chain(
+            domain,
+            url,
+            adapter_files._mapping_path(index_names),
+            "detail mapping",
+            lambda raw: json.loads(raw) == index_body,
+            learn,
+        )
+
+    def _chain_extraction(
+        self, domain: str, url: str, index_names: AdapterNames, index_html: str
+    ) -> tuple[FollowOn | None, str]:
+        def learn(raw: str, source: str) -> FollowOn:
+            names, _ = self._learn_extraction(domain, source, raw)
+            paths = staged_paths(names.basename, "adapter")
+            passed, output = self._run_adapter_tests(paths)
+            return FollowOn(
+                adapter_type="extraction",
+                kind="adapter",
+                paths=paths,
+                passed=passed,
+                test_output=output,
+            )
+
+        return self._chain(
+            domain,
+            url,
+            adapter_files._adapter_path(index_names),
+            "extraction adapter",
+            lambda raw: raw.strip() == index_html.strip(),
+            learn,
+        )
 
     def process_task(self, message: bytes, queue_name: str) -> bool:
         """Route a learning task to the generation flow for its artifact and type.
@@ -324,16 +365,21 @@ class LearningTaskRunner:
                 notes = content_url_note(names)
             # Only a green index leads on: a red one needs its reviewer first.
             then: list[FollowOn] = []
+            follow_on: FollowOn | None = None
             unchained = ""
-            if mapping_type == "index":
-                if passed:
+            if is_index:
+                if not passed:
+                    unchained = "a red index gate"
+                elif mapping_type == "index":
                     follow_on, unchained = self._chain_detail(
                         domain, url, names, document
                     )
-                    if follow_on is not None:
-                        then.append(follow_on)
                 else:
-                    unchained = "a red index gate"
+                    follow_on, unchained = self._chain_extraction(
+                        domain, url, names, raw_html or ""
+                    )
+                if follow_on is not None:
+                    then.append(follow_on)
             # Red runs publish too as a draft PR carrying the failure for manual fixing.
             pr_url = self.publisher.publish(
                 basename=branch_basename,

@@ -187,6 +187,17 @@ py_test(
 )
 
 py_test(
+    name = "worker_html_chain_test",
+    srcs = ["worker_html_chain_test.py"],
+    imports = [".."],
+    deps = [
+        ":worker_lib",
+        "@pip//redis",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+py_test(
     name = "board_chain_test",
     srcs = ["board_chain_test.py"],
     imports = [".."],
