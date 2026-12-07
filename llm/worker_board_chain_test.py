@@ -84,11 +84,46 @@ class TestBoardChain(unittest.TestCase):
             redis.set.call_args.args[0], f"LEARNING_IN_PROGRESS:index:{_DOMAIN}"
         )
 
+    def test_red_index_gate_still_chains_the_detail(self):
+        redis = MagicMock()
+        redis.set.return_value = True
+        publisher = MagicMock()
+        publisher.has_existing_pr.return_value = False
+        publisher.publish.return_value = "https://github.com/acme/repo/pull/9"
+        with patch("redis.Redis", return_value=redis):
+            worker = LLMWorker(publisher=publisher)
+        worker._run_adapter_tests = MagicMock(
+            side_effect=[(False, "FAILED"), (True, "PASSED")]
+        )
+        worker._sample_postings = MagicMock(return_value=[_RECORD])
+        task = {
+            "artifact": "mapping",
+            "domain": _DOMAIN,
+            "url": _URL,
+            "body": json.dumps({"jobs": [_POSTING]}),
+        }
+
+        def learned(model, domain, url, document, mapping_type):
+            return (_INDEX if mapping_type == "index" else _DETAIL), "m"
+
+        with (
+            patch("llm.learning_task.LLMModel"),
+            patch("llm.learning_task.learn_mapping", side_effect=learned),
+            patch("llm.learning_task.company_note", return_value=""),
+            patch("llm.learning_task.content_url_note", return_value=""),
+        ):
+            worker.process_task(json.dumps(task).encode(), "discovery_learning_tasks")
+
+        kwargs = publisher.publish.call_args.kwargs
+        self.assertFalse(kwargs["passed"])
+        (follow_on,) = kwargs["then"]
+        self.assertEqual(follow_on.paths, staged_paths(_DETAIL.basename, "mapping"))
+        self.assertNotIn("unchained", kwargs)
+
     def test_unchainable_board_publishes_index_alone_as_draft(self):
         index_body = {"jobs": [_POSTING]}
         elsewhere = {**_RECORD, "source_url": "https://other.example.com/jobs/1"}
         cases = {
-            "gate": ("red index gate", None, [_RECORD], None),
             "empty": ("empty", None, [{**_RECORD, "raw_content": " "}], None),
             "index itself": (
                 "index response",
@@ -138,9 +173,7 @@ class TestBoardChain(unittest.TestCase):
                 publisher.publish.return_value = "https://github.com/acme/repo/pull/9"
                 with patch("redis.Redis", return_value=redis):
                     worker = LLMWorker(publisher=publisher)
-                worker._run_adapter_tests = MagicMock(
-                    return_value=(label != "gate", "PASSED")
-                )
+                worker._run_adapter_tests = MagicMock(return_value=(True, "PASSED"))
                 worker._sample_postings = MagicMock(
                     return_value=records, side_effect=sampler_error
                 )

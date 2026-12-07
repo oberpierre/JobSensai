@@ -63,27 +63,35 @@ class TestHtmlBoardChain(unittest.TestCase):
         self.assertNotIn("unchained", kwargs)
         worker.redis_client.set.assert_called_once()
 
+    def test_red_index_gate_still_chains_the_extraction(self):
+        worker = _worker(False)
+        worker._run_adapter_tests.side_effect = [(False, "FAILED"), (True, "PASSED")]
+        _run(worker)
+
+        kwargs = worker.publisher.publish.call_args.kwargs
+        self.assertFalse(kwargs["passed"])
+        (follow_on,) = kwargs["then"]
+        self.assertEqual(follow_on.adapter_type, "extraction")
+        self.assertNotIn("unchained", kwargs)
+
     def test_unchainable_html_board_publishes_discovery_alone_as_draft(self):
         elsewhere = {**_RECORD, "source_url": "https://other.example.com/job/1"}
         cases = {
-            "a red index gate": (False, [_RECORD], None),
-            "empty": (True, [{**_RECORD, "raw_content": " "}], None),
+            "empty": ([{**_RECORD, "raw_content": " "}], None),
             "the index response itself": (
-                True,
                 [{**_RECORD, "raw_content": _INDEX_HTML}],
                 None,
             ),
-            "other.example.com": (True, [elsewhere], None),
+            "other.example.com": ([elsewhere], None),
             "grounded no title": (
-                True,
                 [_RECORD] * 3,
                 UnlearnablePage("truth agent grounded no title or description"),
             ),
-            "no records": (True, [], None),
+            "no records": ([], None),
         }
-        for why, (passed, records, error) in cases.items():
+        for why, (records, error) in cases.items():
             with self.subTest(why):
-                worker = _worker(passed)
+                worker = _worker()
                 worker._sample_postings.return_value = records
                 worker._learn_extraction.side_effect = error
                 _run(worker)

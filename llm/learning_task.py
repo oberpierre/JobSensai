@@ -359,14 +359,11 @@ class LearningTaskRunner:
                 notes = company_note(names)
             elif mapping_type == "index":
                 notes = content_url_note(names)
-            # Only a green index leads on: a red one needs its reviewer first.
             then: list[FollowOn] = []
             follow_on: FollowOn | None = None
             unchained = ""
             if is_index:
-                if not passed:
-                    unchained = "a red index gate"
-                elif mapping_type == "index":
+                if mapping_type == "index":
                     follow_on, unchained = self._chain_detail(
                         domain, url, names, document
                     )
