@@ -26,6 +26,9 @@ from publisher.publisher import FollowOn
 
 logger = logging.getLogger(__name__)
 
+# Postings the one-shot run may be asked to teach the detail mapping from.
+_CHAIN_BODIES = 3
+
 
 class LearningTaskRunner:
     """Runs one learning task against the Redis client, publisher, lease methods,
@@ -36,37 +39,56 @@ class LearningTaskRunner:
         return sample_postings(start_url, index_path)
 
     def _chain_detail(
-        self, domain: str, url: str, index_names: MappingNames
-    ) -> FollowOn | None:
+        self, domain: str, url: str, index_names: MappingNames, index_body: object
+    ) -> tuple[FollowOn | None, str]:
         """Learn the board's detail mapping from a posting its index mapping finds.
 
-        None when anything about it fails, so the index publishes alone.
+        Returns the follow-on, or None with the reason there is none, so the index
+        publishes alone and its pull request can say why.
         """
         try:
-            record = self._sample_postings(
+            records = self._sample_postings(
                 url, adapter_files._mapping_path(index_names)
-            )[0]
-            model = LLMModel(base_url=self.llm_url, num_ctx=extraction_num_ctx())
-            names, _ = learn_mapping(
-                model,
-                domain,
-                record["source_url"],
-                json.loads(record["raw_content"]),
-                "detail",
-            )
-            paths = staged_paths(names.basename, "mapping")
-            passed, output = self._run_adapter_tests(paths)
-            return FollowOn(
-                adapter_type="detail",
-                kind="mapping",
-                paths=paths,
-                passed=passed,
-                test_output=output,
-                notes=company_note(names),
             )
         except Exception as exc:
             logger.error("Detail chain for %s did not run: %s", domain, exc)
-            return None
+            return None, f"the one-shot run failed: {exc}"
+        if not records:
+            return None, "the one-shot run returned no records"
+        reason = "no posting body was usable"
+        for record in records[:_CHAIN_BODIES]:
+            try:
+                raw = record["raw_content"]
+                if not raw.strip():
+                    reason = "the posting body was empty"
+                    continue
+                source = record["source_url"]
+                if urlsplit(source).hostname != domain:
+                    reason = f"the posting body came from another host, {source}"
+                    continue
+                document = json.loads(raw)
+                if document == index_body:
+                    reason = "the posting body was the index response itself"
+                    continue
+                model = LLMModel(base_url=self.llm_url, num_ctx=extraction_num_ctx())
+                names, _ = learn_mapping(model, domain, source, document, "detail")
+                paths = staged_paths(names.basename, "mapping")
+                passed, output = self._run_adapter_tests(paths)
+                return (
+                    FollowOn(
+                        adapter_type="detail",
+                        kind="mapping",
+                        paths=paths,
+                        passed=passed,
+                        test_output=output,
+                        notes=company_note(names),
+                    ),
+                    "",
+                )
+            except Exception as exc:
+                logger.error("Detail chain for %s failed on a body: %s", domain, exc)
+                reason = f"learning the detail mapping failed: {exc}"
+        return None, reason
 
     def process_task(self, message: bytes, queue_name: str) -> bool:
         """Route a learning task to the generation flow for its artifact and type.
@@ -302,10 +324,16 @@ class LearningTaskRunner:
                 notes = content_url_note(names)
             # Only a green index leads on: a red one needs its reviewer first.
             then: list[FollowOn] = []
-            if mapping_type == "index" and passed:
-                follow_on = self._chain_detail(domain, url, names)
-                if follow_on is not None:
-                    then.append(follow_on)
+            unchained = ""
+            if mapping_type == "index":
+                if passed:
+                    follow_on, unchained = self._chain_detail(
+                        domain, url, names, document
+                    )
+                    if follow_on is not None:
+                        then.append(follow_on)
+                else:
+                    unchained = "a red index gate"
             # Red runs publish too as a draft PR carrying the failure for manual fixing.
             pr_url = self.publisher.publish(
                 basename=branch_basename,
@@ -318,6 +346,7 @@ class LearningTaskRunner:
                 kind=kind,
                 notes=notes,
                 **({"then": then} if then else {}),
+                **({"unchained": unchained} if unchained else {}),
             )
             if pr_url:
                 logger.info("Opened PR for %s: %s", names.basename, pr_url)

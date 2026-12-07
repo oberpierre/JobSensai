@@ -179,6 +179,7 @@ class Publisher:
         kind: str,
         notes: str = "",
         then: Sequence[FollowOn] = (),
+        unchained: str = "",
     ) -> str | None:
         """Branch, commit the given paths, push, and open a PR, returning its URL.
 
@@ -228,6 +229,7 @@ class Publisher:
                 kind,
                 notes,
                 then,
+                unchained,
             )
         except subprocess.CalledProcessError as exc:
             logger.error(
@@ -283,6 +285,7 @@ class Publisher:
         kind: str,
         notes: str,
         then: Sequence[FollowOn] = (),
+        unchained: str = "",
     ) -> str:
         if then:
             names = [
@@ -314,6 +317,9 @@ class Publisher:
                 f"{notes_block}"
                 f"```\n{test_output[-3000:]}\n```\n"
             )
+            if unchained:
+                body += f"\nNo detail artifact came with it: {unchained}.\n"
+                passed = False
         args = [
             "pr",
             "create",

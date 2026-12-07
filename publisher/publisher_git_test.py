@@ -216,6 +216,31 @@ class TestPublishWithRealGit(unittest.TestCase):
         for path in _PATHS + follow_paths:
             self.assertFalse((self.clone / path).exists(), path)
 
+    def test_an_unchained_index_is_a_draft_whose_body_names_why(self):
+        Publisher(repo_root=self.clone, base_branch="base").publish(
+            basename=_BASENAME,
+            domain="x.test",
+            adapter_type="index",
+            passed=True,
+            test_output="OK",
+            model_name="m",
+            paths=_PATHS,
+            kind="mapping",
+            unchained="the one-shot run returned no records",
+        )
+
+        create = next(
+            call.args
+            for call in self.gh.call_args_list
+            if call.args[:2] == ("pr", "create")
+        )
+        self.assertIn("--draft", create)
+        body = create[create.index("--body") + 1]
+        self.assertIn(
+            "No detail artifact came with it: the one-shot run returned no records.",
+            body,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
