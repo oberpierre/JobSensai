@@ -37,7 +37,8 @@ def _commit(cwd: Path, name: str, message: str) -> str:
 
 
 _OLD_BODY = (
-    "Auto-generated index mapping.\n\nTest suite: **passing**\n\n```\nIDX\n```\n"
+    "Auto-generated index mapping.\n\n"
+    "Test suite: **FAILING - needs review**\n\n```\nOLD-IDX\n```\n"
     "\nNo detail artifact came with it: the one-shot run failed: boom.\n"
 )
 
@@ -116,7 +117,7 @@ class TestRechainWithRealGit(unittest.TestCase):
                 test_output="DETAIL-OUT",
                 notes="COMPANY-NOTE",
             )
-            return passed, step
+            return passed, "NEW-IDX", step
 
         return work
 
@@ -135,7 +136,10 @@ class TestRechainWithRealGit(unittest.TestCase):
         self.assertTrue(gh.readied())
         body = gh.edited_body()
         self.assertNotIn("No detail artifact", body)
-        self.assertIn("IDX", body)
+        self.assertIn("Test suite: **passing**", body)
+        self.assertIn("NEW-IDX", body)
+        self.assertNotIn("OLD-IDX", body)
+        self.assertNotIn("FAILING", body)
         self.assertIn("Test suite for the detail mapping: **passing**", body)
         self.assertIn("COMPANY-NOTE", body)
         self.assertIn("DETAIL-OUT", body)
@@ -145,7 +149,7 @@ class TestRechainWithRealGit(unittest.TestCase):
         cases = {
             "committed": (self._work(), "ready"),
             "red": (self._work(step_passed=False), "draft"),
-            "nothing": (lambda: (True, None), "nothing learned"),
+            "nothing": (lambda: (True, "", None), "nothing learned"),
         }
         for name, (work, outcome) in cases.items():
             with self.subTest(name):

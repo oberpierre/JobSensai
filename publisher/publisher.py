@@ -162,15 +162,15 @@ class Publisher:
         basename: str,
         kind: str,
         domain: str,
-        work: Callable[[], tuple[bool, FollowOn | None]],
+        work: Callable[[], tuple[bool, str, FollowOn | None]],
     ) -> bool:
         """Run *work* on the board's branch and commit what it learns on top of it.
 
-        *work* returns whether the index gate passed on the branch as it stands, and
-        the follow-on it learned, or None. The follow-on is pushed without force, so
-        a head that moved meanwhile rejects the push rather than losing a person's
-        commit, and the PR is marked ready when both gates are green. Returns whether
-        a commit was pushed.
+        *work* returns whether the index gate passed on the branch as it stands, its
+        output, which replace the report the PR body carries, and the follow-on it
+        learned, or None. The follow-on is pushed without force, so a head that moved
+        meanwhile rejects the push rather than losing a person's commit, and the PR
+        is marked ready when both gates are green. Returns whether a commit was pushed.
         """
         branch = self.branch_for(basename, kind)
         staged: list[str] = []
@@ -180,7 +180,7 @@ class Publisher:
             self._fetch_branch(branch)
             self._git("checkout", "-B", branch, f"{self.remote}/{branch}")
             tried = self._git("rev-parse", "HEAD").stdout.strip()
-            index_passed, step = work()
+            index_passed, index_output, step = work()
             if step is None:
                 outcome = "nothing learned"
                 return False
@@ -189,7 +189,7 @@ class Publisher:
                 domain, step.adapter_type, step.kind, step.passed, step.paths
             )
             self._git("push", self.remote, branch)
-            self._update_body(branch, step)
+            self._update_body(branch, index_passed, index_output, step)
             ready = index_passed and step.passed
             if ready:
                 self._gh("pr", "ready", branch)
@@ -392,11 +392,27 @@ class Publisher:
             f"{a_notes_block}```\n{a_output[-3000:]}\n```\n\n"
         )
 
-    def _update_body(self, branch: str, step: FollowOn) -> None:
-        """Swap the PR body's no-detail reason for the follow-on's gate report."""
+    def _update_body(
+        self, branch: str, index_passed: bool, index_output: str, step: FollowOn
+    ) -> None:
+        """Bring the PR body's index report up to date and add the follow-on's."""
         shown = self._gh("pr", "view", branch, "--json", "body")
         body = json.loads(shown.stdout or "{}").get("body", "")
         body = re.sub(r"\nNo detail artifact came with it:.*?\.\n", "\n", body)
+        state = "passing" if index_passed else "FAILING - needs review"
+        body = re.sub(
+            r"Test suite: \*\*[^*]*\*\*",
+            lambda _: f"Test suite: **{state}**",
+            body,
+            count=1,
+        )
+        body = re.sub(
+            r"```\n.*?\n```",
+            lambda _: f"```\n{index_output[-3000:]}\n```",
+            body,
+            count=1,
+            flags=re.DOTALL,
+        )
         body = (
             body.rstrip("\n")
             + "\n\n"

@@ -42,14 +42,14 @@ class BoardRechain:
         ):
             return
 
-        def work() -> tuple[bool, FollowOn | None]:
-            passed, _ = self._run_adapter_tests(staged_paths(names.basename, kind))
+        def work() -> tuple[bool, str, FollowOn | None]:
+            passed, output = self._run_adapter_tests(staged_paths(names.basename, kind))
             if kind == "mapping":
                 follow_on, _ = self._chain_detail(domain, url, names, document)
             else:
                 follow_on, _ = self._chain_extraction(
                     domain, url, names, raw_html or ""
                 )
-            return passed, follow_on
+            return passed, output, follow_on
 
         self.publisher.rechain(board, kind, domain, work)

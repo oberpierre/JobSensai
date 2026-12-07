@@ -80,7 +80,7 @@ class TestRechain(unittest.TestCase):
                 staged_paths(_DETAIL.basename, "mapping"),
             ],
         )
-        ((index_passed, step),) = publisher.worked
+        ((index_passed, _, step),) = publisher.worked
         self.assertTrue(index_passed)
         self.assertIsInstance(step, FollowOn)
         self.assertEqual(step.paths, staged_paths(_DETAIL.basename, "mapping"))
@@ -128,7 +128,7 @@ class TestHtmlRechain(unittest.TestCase):
         worker._learn_extraction.assert_called_once_with(
             domain, record["source_url"], record["raw_content"]
         )
-        ((index_passed, step),) = publisher.worked
+        ((index_passed, _, step),) = publisher.worked
         self.assertTrue(index_passed)
         self.assertEqual(step.adapter_type, "extraction")
         self.assertEqual(step.paths, staged_paths(extraction.basename, "adapter"))
