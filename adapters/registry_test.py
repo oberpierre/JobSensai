@@ -253,10 +253,10 @@ class OverlayResolutionTest(unittest.TestCase):
         registry = self._registry(
             feed_detail_v1=_HOST_DETAIL,
             a_overlay_v1=self._overlay(
-                ["feed.example.com/boards"], {"company_name": "'Short'"}
+                ["feed.example.com/boards/acme"], {"company_name": "'Long'"}
             ),
             b_overlay_v1=self._overlay(
-                ["feed.example.com/boards/acme"], {"company_name": "'Long'"}
+                ["feed.example.com/boards"], {"company_name": "'Short'"}
             ),
         )
         silver = self._silver(registry, "https://FEED.example.com/Boards/Acme/")
