@@ -110,7 +110,11 @@ class TestOverlayTask(unittest.TestCase):
         self.mock_publisher.publish.assert_not_called()
 
     def _learn_with_fakes(
-        self, truth: dict, overlay_reply: dict, posting: dict = _POSTING
+        self,
+        truth: dict,
+        overlay_reply: dict,
+        posting: dict = _POSTING,
+        host_mapping: dict = _HOST_MAPPING,
     ):
         self.mock_redis.set.return_value = True
         self.mock_publisher.has_existing_pr.return_value = False
@@ -124,7 +128,7 @@ class TestOverlayTask(unittest.TestCase):
             root = Path(tmp)
             (root / "mappings").mkdir()
             (root / "mappings" / "api_ashbyhq_com_detail_v1.json").write_text(
-                json.dumps(_HOST_MAPPING)
+                json.dumps(host_mapping)
             )
             with (
                 patch("llm.adapter_files._ADAPTERS_DIR", root),
@@ -198,6 +202,23 @@ class TestOverlayTask(unittest.TestCase):
         self.assertEqual(
             model.generate_overlay.call_args.args[3], ["company_name", "locations"]
         )
+
+    def test_a_host_mapping_that_raises_on_the_posting_holds_the_lease(self):
+        truth = {
+            "title": "Engineer",
+            "locations": ["Paris"],
+            "description_source": {"field": "descriptionPlain", "html_escaped": False},
+        }
+        raising = {
+            **_HOST_MAPPING,
+            "jmespath": {**_HOST_MAPPING["jmespath"], "company_name": "abs(title)"},
+        }
+        result, model, _ = self._learn_with_fakes(
+            truth, {"jmespath": {}}, host_mapping=raising
+        )
+        self.assertIs(result, False)
+        model.generate_overlay.assert_not_called()
+        self.mock_redis.delete.assert_not_called()
 
     def test_overlay_is_not_learned_when_the_host_mapping_already_agrees(self):
         truth = {

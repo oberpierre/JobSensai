@@ -48,7 +48,7 @@ def learn_overlay(
     text, expected = ground_detail(model, url, document)
     try:
         host_result = load_mapping(host).to_silver(document, url)
-    except MappingError as exc:
+    except Exception as exc:
         raise UnlearnablePage(f"the host mapping failed on the posting: {exc}") from exc
 
     # A company the posting never states is still overridden, since a missing one
