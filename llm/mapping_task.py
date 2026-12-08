@@ -46,7 +46,7 @@ def read_mapping_task(task: dict, queue_name: str) -> MappingTask | DroppedTask:
     if task["artifact"] not in ("mapping", "overlay"):
         return DroppedTask(
             (
-                "Dropping mapping task on %s: artifact=%r is not 'mapping'"
+                "Dropping task on %s: artifact=%r is not 'mapping' or 'overlay'"
                 " (domain=%s url=%s)",
                 queue_name,
                 task.get("artifact"),
@@ -62,7 +62,8 @@ def read_mapping_task(task: dict, queue_name: str) -> MappingTask | DroppedTask:
     if not domain:
         return DroppedTask(
             (
-                "Dropping mapping task on %s: no domain (url=%s)",
+                "Dropping %s task on %s: no domain (url=%s)",
+                task["artifact"],
                 queue_name,
                 task.get("url"),
             )
@@ -71,14 +72,20 @@ def read_mapping_task(task: dict, queue_name: str) -> MappingTask | DroppedTask:
     url = task.get("url") or None
     if not url:
         return DroppedTask(
-            ("Dropping mapping task on %s: no url (domain=%s)", queue_name, domain)
+            (
+                "Dropping %s task on %s: no url (domain=%s)",
+                task["artifact"],
+                queue_name,
+                domain,
+            )
         )
 
     body = task.get("body") or None
     if not body:
         return DroppedTask(
             (
-                "Dropping mapping task on %s: no body (domain=%s url=%s)",
+                "Dropping %s task on %s: no body (domain=%s url=%s)",
+                task["artifact"],
                 queue_name,
                 domain,
                 url,
@@ -108,7 +115,8 @@ def read_mapping_task(task: dict, queue_name: str) -> MappingTask | DroppedTask:
         # guard against a caller's bug rather than a real path.
         return DroppedTask(
             (
-                "Dropping mapping task for %s: %s is not a learning queue",
+                "Dropping %s task for %s: %s is not a learning queue",
+                task["artifact"],
                 domain,
                 queue_name,
             )
@@ -122,7 +130,8 @@ def read_mapping_task(task: dict, queue_name: str) -> MappingTask | DroppedTask:
     if budget <= 0:
         return DroppedTask(
             (
-                "Dropping mapping task for %s: %s yields a budget of %d chars; fix %s",
+                "Dropping %s task for %s: %s yields a budget of %d chars; fix %s",
+                task["artifact"],
                 domain,
                 knob,
                 budget,
@@ -137,12 +146,18 @@ def read_mapping_task(task: dict, queue_name: str) -> MappingTask | DroppedTask:
         document = json.loads(body)
     except (json.JSONDecodeError, TypeError) as exc:
         return DroppedTask(
-            ("Dropping mapping task for %s: body is not JSON: %s", domain, exc)
+            (
+                "Dropping %s task for %s: body is not JSON: %s",
+                task["artifact"],
+                domain,
+                exc,
+            )
         )
     if not isinstance(document, (dict, list)):
         return DroppedTask(
             (
-                "Dropping mapping task for %s: body is %s, not an object or array",
+                "Dropping %s task for %s: body is %s, not an object or array",
+                task["artifact"],
                 domain,
                 type(document).__name__,
             )

@@ -87,6 +87,13 @@ class TestOverlayTask(unittest.TestCase):
     def test_overlay_with_an_unknown_artifact_value_is_dropped(self):
         self._assert_dropped_without_a_lease(self._payload(artifact="overlays"))
 
+    def test_a_dropped_overlay_task_is_logged_as_an_overlay(self):
+        for overrides in ({"body": ""}, {"body": "not json"}, {"url": ""}):
+            with self.subTest(overrides=overrides):
+                with self.assertLogs("llm.learning_task", level="ERROR") as logs:
+                    self.worker.process_task(self._payload(**overrides), _QUEUE)
+                self.assertIn("Dropping overlay task", logs.output[0])
+
     def test_overlay_leases_by_company_key_and_names_its_artifact(self):
         self.mock_redis.set.return_value = True
         self.worker.process_task(self._payload(), _QUEUE)
