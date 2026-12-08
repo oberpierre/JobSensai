@@ -79,6 +79,26 @@ class TombstoneSilverTest(unittest.TestCase):
         self.assertFalse(self._closed("https://x/live"))
         self.assertFalse(self._closed("https://x/no-raw"))
 
+    def test_a_failed_silver_update_commits_no_tombstone(self) -> None:
+        runs = self._runs("google")
+        self._posting("https://x/stale", runs[3], tombstoned=False)
+        real_execute = self.session.execute
+
+        def failing_execute(statement, *args, **kwargs):
+            if getattr(statement, "table", None) == JobPosting.__table__:
+                raise RuntimeError("silver update failed")
+            return real_execute(statement, *args, **kwargs)
+
+        with (
+            patch.object(self.session, "execute", side_effect=failing_execute),
+            self.assertRaises(RuntimeError),
+        ):
+            self.worker._perform_tombstoning(self.session, runs[0].id)
+
+        self.session.rollback()
+        raw = self.session.query(RawJobPosting).filter_by(url="https://x/stale").one()
+        self.assertIsNone(raw.deleted_at)
+
     def test_a_posting_seen_again_reopens_its_silver_row(self) -> None:
         runs = self._runs("google")
         self._posting("https://x/back", runs[3], tombstoned=True)
