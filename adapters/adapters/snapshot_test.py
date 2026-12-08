@@ -245,6 +245,21 @@ class TestExtractionSnapshotTest(unittest.TestCase):
             result = _run(self._snapshot_case(_MatchingExtraction, Path(tmp) / "s"))
         self.assertTrue(result.wasSuccessful(), result.failures)
 
+    def test_fails_when_a_rendered_snapshot_meets_an_unrendered_adapter(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fixtures = Path(tmp) / "s"
+            case = self._snapshot_case(_MatchingExtraction, fixtures)
+            (fixtures / "expected.json").write_text(
+                json.dumps({**_SILVER, "rendered": True})
+            )
+            self.assertEqual(len(_run(case).failures), 1)
+
+            class _Rendered(_MatchingExtraction):
+                rendered = True
+
+            case.adapter_cls = _Rendered
+            self.assertTrue(_run(case).wasSuccessful())
+
     def test_fails_on_wrong_scalar_field(self):
         with tempfile.TemporaryDirectory() as tmp:
             result = _run(self._snapshot_case(_WrongTitleExtraction, Path(tmp) / "s"))

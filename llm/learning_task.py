@@ -37,8 +37,10 @@ class LearningTaskRunner(BoardRechain):
     per-type learning flows and llm_url its host provides.
     """
 
-    def _sample_postings(self, start_url: str, index_path: Path) -> list[dict]:
-        return sample_postings(start_url, index_path)
+    def _sample_postings(
+        self, start_url: str, index_path: Path, render: bool = False
+    ) -> list[dict]:
+        return sample_postings(start_url, index_path, render)
 
     def _chain(
         self,
@@ -47,20 +49,49 @@ class LearningTaskRunner(BoardRechain):
         artifact_path: Path,
         noun: str,
         is_index_response: Callable[[str], bool],
-        learn: Callable[[str, str], FollowOn],
+        learn: Callable[[str, str, bool], FollowOn],
+        retry_rendered: bool = False,
     ) -> tuple[FollowOn | None, str]:
         """Learn the board's detail artifact from a posting its index artifact finds.
 
         Returns the follow-on, or None with the reason there is none, so the index
-        publishes alone and its pull request can say why.
+        publishes alone and its pull request can say why. With *retry_rendered*, a
+        truth agent that grounded nothing sends the chain to sample again rendered.
         """
+        follow_on, reason, empty = self._chain_once(
+            domain, url, artifact_path, noun, is_index_response, learn, False
+        )
+        if follow_on is not None or not (retry_rendered and empty):
+            return follow_on, reason
+        follow_on, again, _ = self._chain_once(
+            domain, url, artifact_path, noun, is_index_response, learn, True
+        )
+        if follow_on is not None:
+            return follow_on, ""
+        return None, f"{reason}, and rendering the pages was tried, but {again}"
+
+    def _chain_once(
+        self,
+        domain: str,
+        url: str,
+        artifact_path: Path,
+        noun: str,
+        is_index_response: Callable[[str], bool],
+        learn: Callable[[str, str, bool], FollowOn],
+        render: bool,
+    ) -> tuple[FollowOn | None, str, bool]:
+        """One sampling pass, also saying whether a truth agent grounded nothing."""
         try:
-            records = self._sample_postings(url, artifact_path)
+            if render:
+                records = self._sample_postings(url, artifact_path, render=True)
+            else:
+                records = self._sample_postings(url, artifact_path)
         except Exception as exc:
             logger.error("Detail chain for %s did not run: %s", domain, exc)
-            return None, f"the one-shot run failed: {exc}"
+            return None, f"the one-shot run failed: {exc}", False
         if not records:
-            return None, "the one-shot run returned no records"
+            return None, "the one-shot run returned no records", False
+        empty = False
         for record in records:
             try:
                 raw = record["raw_content"]
@@ -74,16 +105,17 @@ class LearningTaskRunner(BoardRechain):
                 if is_index_response(raw):
                     reason = "the posting body was the index response itself"
                     continue
-                return learn(raw, source), ""
+                return learn(raw, source, render), "", False
             except Exception as exc:
                 logger.error("Detail chain for %s failed on a body: %s", domain, exc)
                 reason = f"learning the {noun} failed: {exc}"
-        return None, reason
+                empty = empty or isinstance(exc, UnlearnablePage)
+        return None, reason, empty
 
     def _chain_detail(
         self, domain: str, url: str, index_names: MappingNames, index_body: object
     ) -> tuple[FollowOn | None, str]:
-        def learn(raw: str, source: str) -> FollowOn:
+        def learn(raw: str, source: str, _rendered: bool) -> FollowOn:
             model = LLMModel(base_url=self.llm_url, num_ctx=extraction_num_ctx())
             names, _ = learn_mapping(model, domain, source, json.loads(raw), "detail")
             paths = staged_paths(names.basename, "mapping")
@@ -109,8 +141,11 @@ class LearningTaskRunner(BoardRechain):
     def _chain_extraction(
         self, domain: str, url: str, index_names: AdapterNames, index_html: str
     ) -> tuple[FollowOn | None, str]:
-        def learn(raw: str, source: str) -> FollowOn:
-            names, _ = self._learn_extraction(domain, source, raw)
+        def learn(raw: str, source: str, rendered: bool) -> FollowOn:
+            if rendered:
+                names, _ = self._learn_extraction(domain, source, raw, rendered=True)
+            else:
+                names, _ = self._learn_extraction(domain, source, raw)
             paths = staged_paths(names.basename, "adapter")
             passed, output = self._run_adapter_tests(paths)
             return FollowOn(
@@ -128,6 +163,7 @@ class LearningTaskRunner(BoardRechain):
             "extraction adapter",
             lambda raw: raw.strip() == index_html.strip(),
             learn,
+            retry_rendered=True,
         )
 
     def process_task(self, message: bytes, queue_name: str) -> bool:

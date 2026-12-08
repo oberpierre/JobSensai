@@ -1,5 +1,6 @@
 """Writes the files a learned adapter consists of: fixture, snapshot test, adapter."""
 
+import ast
 import json
 import os
 import re
@@ -193,6 +194,38 @@ def _read_base_code() -> str:
 def _write_adapter(names: AdapterNames, adapter_src: str) -> None:
     """Write the finished adapter source the code agent produced."""
     (_ADAPTERS_DIR / f"{names.basename}.py").write_text(adapter_src)
+
+
+def declare_rendered(adapter_src: str, adapter_class: str) -> str:
+    """Insert ``rendered = True`` as the first statement after the class docstring.
+
+    The orchestrator writes it because it knows the page needed rendering, which a
+    code agent could omit or invent. Source that does not parse is returned as is, so
+    the gate reports its own failure.
+    """
+    try:
+        tree = ast.parse(adapter_src)
+    except SyntaxError:
+        return adapter_src
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ClassDef) and node.name == adapter_class:
+            first = node.body[0]
+            lines = adapter_src.splitlines(keepends=True)
+            has_doc = (
+                isinstance(first, ast.Expr)
+                and isinstance(first.value, ast.Constant)
+                and isinstance(first.value.value, str)
+            )
+            if has_doc:
+                at = first.end_lineno
+                lines[at - 1] = lines[at - 1].rstrip("\n") + "\n"
+            else:
+                decorators = getattr(first, "decorator_list", [])
+                at = (decorators[0].lineno if decorators else first.lineno) - 1
+            indent = " " * first.col_offset
+            lines.insert(at, f"{indent}rendered = True\n")
+            return "".join(lines)
+    return adapter_src
 
 
 def _adapter_path(names: AdapterNames) -> Path:

@@ -18,6 +18,7 @@ from llm.adapter_files import (
     _read_base_code,
     _write_adapter,
     _write_snapshot,
+    declare_rendered,
 )
 from llm.dom import prune_to_links, resolve_hrefs
 from llm.generated_lint import lint_generated
@@ -146,14 +147,15 @@ class LLMWorker(LearningTaskRunner):
         return names, llm.model_name
 
     def _learn_extraction(
-        self, domain: str, url: str, html: str
+        self, domain: str, url: str, html: str, rendered: bool = False
     ) -> tuple[AdapterNames, str]:
         """Generate an extraction adapter for a detail page, test-first.
 
         Unlike discovery, the page is cleaned but never pruned, since extraction reads
         the posting's content rather than only its links. The truth agent pins only
         the Silver fields it actually reports, so the snapshot test stays silent on
-        the rest.
+        the rest. *rendered* marks a page fetched through the browser, which the
+        adapter and its snapshot then declare.
         """
         names = _adapter_names(domain, "extraction")
         cleaned = clean_html(html)
@@ -172,6 +174,8 @@ class LLMWorker(LearningTaskRunner):
         for field in _SILVER_FIELDS:
             if field in truth:
                 expected[field] = truth[field]
+        if rendered:
+            expected["rendered"] = True
         _write_snapshot(
             names, "detail.html", cleaned, expected, "ExtractionSnapshotTest"
         )
@@ -180,6 +184,8 @@ class LLMWorker(LearningTaskRunner):
                 "extraction", sized, names.adapter_class, [domain], _read_base_code()
             )
         )
+        if rendered:
+            adapter_src = declare_rendered(adapter_src, names.adapter_class)
         _write_adapter(names, adapter_src)
         logger.info("Generated extraction adapter and snapshot for %s", names.basename)
         return names, llm.model_name

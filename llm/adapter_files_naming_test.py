@@ -1,6 +1,48 @@
+import ast
 import unittest
 
-from llm.adapter_files import _adapter_names, _domain_slug, _mapping_names, staged_paths
+from llm.adapter_files import (
+    _adapter_names,
+    _domain_slug,
+    _mapping_names,
+    declare_rendered,
+    staged_paths,
+)
+
+
+class TestDeclareRendered(unittest.TestCase):
+    def _rendered_of(self, src, name="A"):
+        tree = ast.parse(declare_rendered(src, name))
+        cls = next(n for n in ast.walk(tree) if isinstance(n, ast.ClassDef))
+        return [
+            n.targets[0].id
+            for n in cls.body
+            if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)
+        ]
+
+    def test_it_follows_the_class_docstring(self):
+        src = 'class A:\n    """Doc."""\n\n    x = 1\n'
+        out = declare_rendered(src, "A")
+        self.assertEqual(self._rendered_of(src), ["rendered", "x"])
+        self.assertLess(out.index("Doc."), out.index("rendered = True"))
+
+    def test_without_a_docstring_it_opens_the_class(self):
+        self.assertEqual(self._rendered_of("class A:\n    x = 1\n"), ["rendered", "x"])
+
+    def test_a_decorated_first_method_keeps_its_decorator(self):
+        src = "class A:\n    @staticmethod\n    def f():\n        return 1\n"
+        out = declare_rendered(src, "A")
+        ast.parse(out)
+        self.assertLess(out.index("rendered = True"), out.index("@staticmethod"))
+        self.assertLess(out.index("@staticmethod"), out.index("def f"))
+
+    def test_unparseable_source_is_returned_as_is(self):
+        src = "class A(:\n"
+        self.assertEqual(declare_rendered(src, "A"), src)
+
+    def test_a_missing_class_leaves_the_source_as_is(self):
+        src = "class B:\n    x = 1\n"
+        self.assertEqual(declare_rendered(src, "A"), src)
 
 
 class TestDomainSlug(unittest.TestCase):

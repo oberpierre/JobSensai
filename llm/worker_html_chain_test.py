@@ -98,7 +98,7 @@ class TestHtmlBoardChain(unittest.TestCase):
                 kwargs = worker.publisher.publish.call_args.kwargs
                 self.assertEqual(kwargs["then"], [])
                 self.assertIn(why, kwargs["unchained"])
-                self.assertEqual(worker._learn_extraction.call_count, 3 if error else 0)
+                self.assertEqual(worker._learn_extraction.call_count, 6 if error else 0)
 
 
 if __name__ == "__main__":

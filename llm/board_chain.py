@@ -22,14 +22,22 @@ def _sampler_binary() -> str:
     return found
 
 
-def sample_postings(start_url: str, index_path: Path) -> list[dict]:
+def sample_postings(
+    start_url: str, index_path: Path, render: bool = False
+) -> list[dict]:
     """Records of the postings the index artifact finds on *start_url*'s first page.
 
     Raises on a non-zero exit, a timeout or output that is not a JSON list, so the
-    caller never mistakes a failed run for a board with no postings.
+    caller never mistakes a failed run for a board with no postings. *render* has the
+    run fetch the listing and each posting through the browser.
     """
     result = subprocess.run(
-        [_sampler_binary(), start_url, str(index_path)],
+        [
+            _sampler_binary(),
+            *(["--render"] if render else []),
+            start_url,
+            str(index_path),
+        ],
         capture_output=True,
         text=True,
         timeout=SAMPLE_TIMEOUT_SECONDS,

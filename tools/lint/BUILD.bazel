@@ -29,6 +29,7 @@ ruff_test(
         "//llm:worker_board_chain_test",
         "//llm:worker_rechain_test",
         "//llm:worker_html_chain_test",
+        "//llm:worker_rendered_chain_test",
         "//llm:worker_paging_probe_test",
         "//llm:paging_probe",
         "//llm:worker_index_content_url_test",
