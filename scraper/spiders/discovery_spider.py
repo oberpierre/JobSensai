@@ -72,8 +72,8 @@ class DiscoverySpider(BaseJobSpider):
         return spider
 
     @classmethod
-    def load_start_urls(cls, session) -> list[tuple[uuid.UUID | None, str, str]]:
-        """Return (start_url_id, url, type) triples to crawl, ordered by name.
+    def load_start_urls(cls, session) -> list[tuple[uuid.UUID | None, str, str, bool]]:
+        """Return (start_url_id, url, type, requires_rendering), ordered by name.
 
         Reads `html_crawl` and `api` rows that are `active`. An empty table and a
         table holding only inactive rows are the same situation from an operator's
@@ -98,7 +98,7 @@ class DiscoverySpider(BaseJobSpider):
                 START_URL_TYPE_API,
                 total_count,
             )
-        return [(row.id, row.url, row.type) for row in rows]
+        return [(row.id, row.url, row.type, row.requires_rendering) for row in rows]
 
     def start_requests(self) -> Iterator[scrapy.Request]:
         """Yield one request per configured start URL, tagged with its row id."""
@@ -108,7 +108,7 @@ class DiscoverySpider(BaseJobSpider):
         finally:
             session.close()
 
-        for start_url_id, url, start_url_type in rows:
+        for start_url_id, url, start_url_type, requires_rendering in rows:
             if start_url_type == START_URL_TYPE_API:
                 yield scrapy.Request(
                     filters.strip_filter_params(url),
@@ -116,9 +116,37 @@ class DiscoverySpider(BaseJobSpider):
                     meta={"start_url_id": start_url_id, "stored_url": url},
                 )
             else:
-                yield scrapy.Request(
-                    url, callback=self.parse, meta={"start_url_id": start_url_id}
-                )
+                meta: dict[str, Any] = {"start_url_id": start_url_id}
+                if requires_rendering:
+                    meta.update(self._rendering_meta(), requires_rendering=True)
+                yield scrapy.Request(url, callback=self.parse, meta=meta)
+
+    @staticmethod
+    def _rendering_meta() -> dict[str, Any]:
+        return {
+            "playwright": True,
+            # The cache keys on the URL, so it would return the shell.
+            "dont_cache": True,
+            "playwright_page_goto_kwargs": {
+                "wait_until": settings.PLAYWRIGHT_WAIT_UNTIL
+            },
+        }
+
+    def _flag_requires_rendering(self, start_url_id: uuid.UUID) -> None:
+        """Mark a board whose listing needed a browser, so later crawls render it."""
+        session = SessionLocal()
+        try:
+            row = session.get(StartUrl, start_url_id)
+            if row is not None and not row.requires_rendering:
+                row.requires_rendering = True
+                session.commit()
+        except Exception as e:
+            session.rollback()
+            logger.error(
+                "Could not flag %s as requiring rendering: %s", start_url_id, e
+            )
+        finally:
+            session.close()
 
     def parse(self, response: scrapy.http.Response) -> Iterator[scrapy.Request]:
         """Extract job links from search results page."""
@@ -131,18 +159,27 @@ class DiscoverySpider(BaseJobSpider):
             if not response.meta.get("playwright"):
                 logger.info("No anchors on %s, fetching it rendered", response.url)
                 yield response.request.replace(
-                    meta={
-                        **response.request.meta,
-                        "playwright": True,
-                        # The cache keys on the URL, so it would return the shell.
-                        "dont_cache": True,
-                        "playwright_page_goto_kwargs": {
-                            "wait_until": settings.PLAYWRIGHT_WAIT_UNTIL
-                        },
-                    },
+                    meta={**response.request.meta, **self._rendering_meta()},
                     dont_filter=True,
                 )
             return
+
+        rendered = bool(response.meta.get("playwright"))
+        if (
+            rendered
+            and start_url_id is not None
+            and not response.meta.get("requires_rendering")
+        ):
+            self._flag_requires_rendering(start_url_id)
+        follow_meta: dict[str, Any] = {"start_url_id": start_url_id}
+        page_meta = {
+            **follow_meta,
+            **(
+                {**self._rendering_meta(), "requires_rendering": True}
+                if rendered
+                else {}
+            ),
+        }
 
         adapter = self.registry.get_discovery_adapter(response.url)
 
@@ -162,16 +199,14 @@ class DiscoverySpider(BaseJobSpider):
                 yield response.follow(
                     link,
                     callback=self.parse_job,
-                    meta={"start_url_id": start_url_id},
+                    meta=follow_meta,
                 )
 
             # 2. Next Page
             next_links = adapter.get_next_page_links(response.text, response.url)
             if next_links:  # might be None or []
                 for link in next_links:
-                    yield response.follow(
-                        link, callback=self.parse, meta={"start_url_id": start_url_id}
-                    )
+                    yield response.follow(link, callback=self.parse, meta=page_meta)
         except Exception as e:
             logger.error(f"Adapter logic failed on index page {response.url}: {e}")
             self._trigger_discovery_learning(response)

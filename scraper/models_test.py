@@ -102,6 +102,15 @@ class TestStartUrlActive(unittest.TestCase):
         self.assertEqual(str(column.server_default.arg), "true")
 
 
+class TestStartUrlRequiresRendering(unittest.TestCase):
+    def test_requires_rendering_is_not_null_and_defaults_false(self):
+        column = StartUrl.__table__.columns["requires_rendering"]
+
+        self.assertFalse(column.nullable)
+        self.assertFalse(column.default.arg)
+        self.assertEqual(str(column.server_default.arg), "false")
+
+
 class TestIngestEventColumns(unittest.TestCase):
     def test_domain_is_not_null_and_indexed(self):
         column = IngestEvent.__table__.columns["domain"]

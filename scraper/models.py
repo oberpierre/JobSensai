@@ -31,6 +31,9 @@ class StartUrl(Base):
     url = Column(Text, unique=True, nullable=False, index=True)
     type = Column(Text, nullable=False, default=START_URL_TYPE_HTML_CRAWL)
     active = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    requires_rendering = Column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
     created_at = Column(DateTime, default=func.now(), nullable=False)
     updated_at = Column(
         DateTime, default=func.now(), onupdate=func.now(), nullable=False
