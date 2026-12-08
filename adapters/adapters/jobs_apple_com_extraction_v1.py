@@ -47,7 +47,6 @@ class JobsAppleComExtractionAdapter(ExtractionAdapter):
             for child in list(section.children):
                 if getattr(child, "name", None) is None:
                     continue
-                tag = child.name
                 cls = " ".join(child.get("class", []))
                 child_id = child.get("id", "")
                 # Skip apply / share / related-jobs widgets
