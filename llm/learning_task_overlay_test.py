@@ -186,6 +186,19 @@ class TestOverlayTask(unittest.TestCase):
             f"LEARNING_IN_PROGRESS:overlay:{_KEY}"
         )
 
+    def test_overlay_overrides_a_company_the_posting_never_states(self):
+        truth = {
+            "title": "Engineer",
+            "locations": ["Paris"],
+            "description_source": {"field": "descriptionPlain", "html_escaped": False},
+        }
+        _, model, _ = self._learn_with_fakes(
+            truth, {"jmespath": {"company_name": "'Mistral AI'"}}
+        )
+        self.assertEqual(
+            model.generate_overlay.call_args.args[3], ["company_name", "locations"]
+        )
+
     def test_overlay_is_not_learned_when_the_host_mapping_already_agrees(self):
         truth = {
             "title": "Engineer",
