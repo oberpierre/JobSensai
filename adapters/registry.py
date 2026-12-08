@@ -1,17 +1,19 @@
 import importlib
 import inspect
+import json
 import logging
 from pathlib import Path
 from typing import Optional, Union
 from urllib.parse import urlparse
 
+from adapters.adapters._overlay import build_overlay, company_key, covers
 from adapters.adapters.base import (
     DetailMapping,
     DiscoveryAdapter,
     ExtractionAdapter,
     IndexMapping,
 )
-from adapters.adapters.mapping import load_mapping_file
+from adapters.adapters.mapping import MappingError, load_mapping
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +47,7 @@ class AdapterRegistry:
         self._extraction_registry: dict[str, type[ExtractionAdapter]] = {}
         self._index_registry: dict[str, Union[type[IndexMapping], IndexMapping]] = {}
         self._detail_registry: dict[str, Union[type[DetailMapping], DetailMapping]] = {}
+        self._overlays: dict[str, DetailMapping] = {}
         self._auto_discover(
             adapters_dir if adapters_dir is not None else _DEFAULT_ADAPTERS_DIR
         )
@@ -127,7 +130,14 @@ class AdapterRegistry:
         return entry() if inspect.isclass(entry) else entry
 
     def get_detail_mapping(self, url: str) -> Optional[DetailMapping]:
-        """Return a detail mapping for *url*, or None."""
+        """Return a detail mapping for *url*, or None.
+
+        The longest overlay covering the URL's company key wins over the host mapping.
+        """
+        key = company_key(url)
+        covering = [prefix for prefix in self._overlays if key and covers(prefix, key)]
+        if covering:
+            return self._overlays[max(covering, key=len)]
         domain = self._domain_from_url(url)
         entry = self._detail_registry.get(domain) if domain else None
         if entry is None:
@@ -190,13 +200,21 @@ class AdapterRegistry:
         if not mappings_dir.is_dir():
             return
 
+        overlays: list[tuple[Path, dict]] = []
+        detail_documents: dict[str, dict] = {}
         for doc_path in sorted(mappings_dir.glob("*.json")):
             try:
-                mapping = load_mapping_file(doc_path)
+                document = json.loads(doc_path.read_text())
+                if isinstance(document, dict) and document.get("type") == "overlay":
+                    overlays.append((doc_path, document))
+                    continue
+                mapping = load_mapping(document)
             except Exception as exc:
                 logger.error("Failed to load mapping document %s: %s", doc_path, exc)
                 continue
 
+            if isinstance(mapping, DetailMapping):
+                detail_documents[doc_path.stem] = document
             registry = (
                 self._index_registry
                 if isinstance(mapping, IndexMapping)
@@ -205,6 +223,16 @@ class AdapterRegistry:
             for domain in mapping.domains:
                 self._warn_on_collision(registry, domain, mapping)
                 registry[domain] = mapping
+
+        # Overlays wait for every host document, since one may sort before its base.
+        for doc_path, document in overlays:
+            try:
+                keys, merged = build_overlay(document, detail_documents)
+            except MappingError as exc:
+                logger.error("Failed to load overlay document %s: %s", doc_path, exc)
+                continue
+            for key in keys:
+                self._overlays[key] = merged
 
     @staticmethod
     def _domain_from_url(url: str) -> Optional[str]:
