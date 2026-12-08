@@ -210,6 +210,7 @@ class AdapterRegistry:
             return
 
         overlays: list[tuple[Path, dict]] = []
+        overlay_sources: dict[str, Path] = {}
         detail_documents: dict[str, dict] = {}
         for doc_path in sorted(mappings_dir.glob("*.json")):
             try:
@@ -243,6 +244,16 @@ class AdapterRegistry:
                 logger.error("Failed to load overlay document %s: %s", doc_path, exc)
                 continue
             for key in keys:
+                earlier = overlay_sources.get(key)
+                if earlier is not None:
+                    logger.warning(
+                        "Company key %r is covered by both %s and %s; the latter "
+                        "wins. Remove one of them.",
+                        key,
+                        earlier.name,
+                        doc_path.name,
+                    )
+                overlay_sources[key] = doc_path
                 self._overlays[key] = merged
 
     @staticmethod

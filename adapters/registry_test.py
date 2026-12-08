@@ -262,6 +262,22 @@ class OverlayResolutionTest(unittest.TestCase):
         silver = self._silver(registry, "https://FEED.example.com/Boards/Acme/")
         self.assertEqual(silver["company_name"], "Long")
 
+    def test_two_overlays_listing_one_key_warn_naming_both_documents(self):
+        with self.assertLogs("adapters.registry", level="WARNING") as logs:
+            registry = self._registry(
+                feed_detail_v1=_HOST_DETAIL,
+                a_overlay_v1=self._overlay(
+                    ["feed.example.com/boards/acme"], {"company_name": "'First'"}
+                ),
+                b_overlay_v1=self._overlay(
+                    ["feed.example.com/boards/acme"], {"company_name": "'Second'"}
+                ),
+            )
+        self.assertIn("a_overlay_v1.json", logs.output[0])
+        self.assertIn("b_overlay_v1.json", logs.output[0])
+        silver = self._silver(registry, "https://feed.example.com/boards/acme")
+        self.assertEqual(silver["company_name"], "Second")
+
     def test_overlay_loads_before_its_base_in_file_order(self):
         registry = self._registry(
             a_overlay_v1=self._overlay(
