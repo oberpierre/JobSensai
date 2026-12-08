@@ -95,6 +95,7 @@ py_test(
     srcs = ["queries_test.py"],
     imports = ["."],
     deps = [
+        "//scraper:sqlite_test_types",
         ":queries",
         "//scraper:models_lib",
         "@pip//sqlalchemy",
@@ -107,6 +108,7 @@ py_test(
     main = "routers/jobs_test.py",
     imports = ["."],
     deps = [
+        "//scraper:sqlite_test_types",
         ":app",
         "//scraper:models_lib",
         "@pip//fastapi",
@@ -121,6 +123,7 @@ py_test(
     main = "routers/boards_test.py",
     imports = ["."],
     deps = [
+        "//scraper:sqlite_test_types",
         ":app",
         "//scraper:models_lib",
         "@pip//fastapi",

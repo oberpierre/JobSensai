@@ -14,7 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from scraper.database import SessionLocal, init_db
-from scraper.models import RawJobPosting, ScraperRun
+from scraper.models import JobPosting, RawJobPosting, ScraperRun
 
 
 # Configuration
@@ -164,6 +164,11 @@ class JobWorker:
             if existing.deleted_at:
                 logger.info(f"Reviving item: {url}")
                 existing.deleted_at = None
+                session.execute(
+                    update(JobPosting)
+                    .where(JobPosting.url == url)
+                    .values(deleted_at=None)
+                )
         else:
             new_posting = RawJobPosting(
                 url=url,
@@ -299,6 +304,17 @@ class JobWorker:
         )
 
         result = session.execute(stmt)
+
+        # Keyed on the raw tombstone rather than on this pass's rows, so postings
+        # tombstoned by an earlier pass or another spider close as well.
+        tombstoned_urls = select(RawJobPosting.url).where(
+            RawJobPosting.deleted_at.is_not(None)
+        )
+        session.execute(
+            update(JobPosting)
+            .where(JobPosting.deleted_at.is_(None), JobPosting.url.in_(tombstoned_urls))
+            .values(deleted_at=datetime.now(UTC))
+        )
         session.commit()
         logger.info(f"Tombstone complete. Marked {result.rowcount} items as deleted.")
 

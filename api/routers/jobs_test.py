@@ -5,21 +5,13 @@ from decimal import Decimal
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
-from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.dialects.postgresql import UUID as PgUUID
-from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from api.app import create_app
+from scraper import sqlite_test_types  # noqa: F401
 from scraper.database import get_db
 from scraper.models import Base, JobPosting
-
-
-@compiles(JSONB, "sqlite")
-@compiles(PgUUID, "sqlite")
-def _render_as_text_on_sqlite(element, compiler, **kw):
-    return "TEXT"
 
 
 def _job(**overrides) -> JobPosting:
