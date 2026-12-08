@@ -55,7 +55,7 @@ class TestBoardChain(unittest.TestCase):
 
         self.assertFalse(requeued)
         worker._sample_postings.assert_called_once_with(
-            _URL, adapter_files._mapping_path(_INDEX)
+            _URL, adapter_files._mapping_path(_INDEX), render=False
         )
         self.assertEqual(
             [call.args[4] for call in learn.call_args_list], ["index", "detail"]

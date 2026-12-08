@@ -46,10 +46,10 @@ class TestHtmlBoardChain(unittest.TestCase):
         self.assertFalse(_run(worker))
 
         worker._sample_postings.assert_called_once_with(
-            _URL, adapter_files._adapter_path(_DISCOVERY)
+            _URL, adapter_files._adapter_path(_DISCOVERY), render=False
         )
         worker._learn_extraction.assert_called_once_with(
-            _DOMAIN, _RECORD["source_url"], _RECORD["raw_content"]
+            _DOMAIN, _RECORD["source_url"], _RECORD["raw_content"], rendered=False
         )
         worker._learn_discovery.assert_called_once()
         kwargs = worker.publisher.publish.call_args.kwargs

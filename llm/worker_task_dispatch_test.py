@@ -162,6 +162,7 @@ class TestProcessTask(unittest.TestCase):
         self.mock_redis.set.return_value = True
         exc = UnlearnablePage("truth agent grounded no title or description")
         self.worker._learn_extraction = MagicMock(side_effect=exc)
+        self.worker._fetch_page = MagicMock(return_value="<html>rendered</html>")
 
         task_payload = json.dumps(
             {"url": "https://newboard.com/job/1", "html_content": "<html/>"}
@@ -169,6 +170,7 @@ class TestProcessTask(unittest.TestCase):
         result = self.worker.process_task(task_payload, "extraction_learning_tasks")
 
         self.assertIs(result, False)
+        self.worker._fetch_page.assert_called_once_with("https://newboard.com/job/1")
         self.mock_publisher.publish.assert_not_called()
         self.mock_redis.lpush.assert_not_called()
         self.mock_redis.delete.assert_not_called()

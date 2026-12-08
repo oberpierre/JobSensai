@@ -70,7 +70,7 @@ class TestRenderedChain(unittest.TestCase):
 
             (first, second) = self.worker._sample_postings.call_args_list
             self.assertEqual(len(first.args), 2)
-            self.assertEqual(first.kwargs, {})
+            self.assertIs(first.kwargs["render"], False)
             self.assertTrue(second.kwargs["render"])
             (follow_on,) = kwargs["then"]
             self.assertEqual(follow_on.adapter_type, "extraction")
@@ -96,6 +96,77 @@ class TestRenderedChain(unittest.TestCase):
             self.assertIn("grounded no title", kwargs["unchained"])
             self.assertIn("rendering", kwargs["unchained"])
             self.assertTrue(self.worker._sample_postings.call_args.kwargs["render"])
+
+
+class TestStandaloneRenderedExtraction(unittest.TestCase):
+    def _run(self, page_body: str | Exception) -> LLMWorker:
+        redis = MagicMock()
+        redis.set.return_value = True
+        publisher = MagicMock()
+        publisher.has_existing_pr.return_value = False
+        publisher.publish.return_value = "https://github.com/acme/repo/pull/9"
+        with patch("redis.Redis", return_value=redis):
+            worker = LLMWorker(publisher=publisher)
+        worker._run_adapter_tests = MagicMock(return_value=(True, "PASSED"))
+        if isinstance(page_body, Exception):
+            worker._fetch_page = MagicMock(side_effect=page_body)
+        else:
+            worker._fetch_page = MagicMock(return_value=page_body)
+        task = {"url": _SOURCE, "html_content": _SHELL}
+        with patch("llm.worker.LLMModel") as model_cls:
+            llm = model_cls.return_value
+            llm.generate_expected.side_effect = _expected
+            llm.generate_code.return_value = _ADAPTER
+            llm.model_name = "m"
+            self.requeued = worker.process_task(
+                json.dumps(task).encode(), "extraction_learning_tasks"
+            )
+        return worker
+
+    def test_standalone_extraction_renders_its_own_page_once(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch("llm.adapter_files._ADAPTERS_DIR", Path(tmp)),
+        ):
+            (Path(tmp) / "base.py").write_text("class ExtractionAdapter: pass\n")
+            worker = self._run(_POSTING)
+            names = _adapter_names(_DOMAIN, "extraction")
+
+            worker._fetch_page.assert_called_once_with(_SOURCE)
+            source = adapter_files._adapter_path(names).read_text()
+            self.assertIn("    rendered = True\n", source)
+            worker.publisher.publish.assert_called_once()
+            worker.redis_client.delete.assert_called_once_with(
+                f"LEARNING_IN_PROGRESS:extraction:{_DOMAIN}"
+            )
+
+    def test_a_standalone_page_that_grounds_nothing_even_rendered_holds_the_lease(
+        self,
+    ):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch("llm.adapter_files._ADAPTERS_DIR", Path(tmp)),
+        ):
+            (Path(tmp) / "base.py").write_text("class ExtractionAdapter: pass\n")
+            worker = self._run(_SHELL)
+
+            worker._fetch_page.assert_called_once_with(_SOURCE)
+            worker.publisher.publish.assert_not_called()
+            worker.redis_client.delete.assert_not_called()
+            self.assertFalse(list(Path(tmp).glob("*extraction*")))
+
+    def test_a_failed_rendered_fetch_holds_the_lease(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch("llm.adapter_files._ADAPTERS_DIR", Path(tmp)),
+        ):
+            (Path(tmp) / "base.py").write_text("class ExtractionAdapter: pass\n")
+            worker = self._run(TimeoutError("sampler timed out"))
+
+            worker._fetch_page.assert_called_once_with(_SOURCE)
+            worker.publisher.publish.assert_not_called()
+            worker.redis_client.delete.assert_not_called()
+            self.assertFalse(list(Path(tmp).glob("*extraction*")))
 
 
 if __name__ == "__main__":

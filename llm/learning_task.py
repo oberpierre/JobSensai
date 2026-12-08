@@ -65,10 +65,7 @@ class LearningTaskRunner(DetailChain, BoardRechain):
         self, domain: str, url: str, index_names: AdapterNames, index_html: str
     ) -> tuple[FollowOn | None, str]:
         def learn(raw: str, source: str, rendered: bool) -> FollowOn:
-            if rendered:
-                names, _ = self._learn_extraction(domain, source, raw, rendered=True)
-            else:
-                names, _ = self._learn_extraction(domain, source, raw)
+            names, _ = self._learn_extraction(domain, source, raw, rendered=rendered)
             paths = staged_paths(names.basename, "adapter")
             passed, output = self._run_adapter_tests(paths)
             return FollowOn(
@@ -88,6 +85,16 @@ class LearningTaskRunner(DetailChain, BoardRechain):
             learn,
             retry_rendered=True,
         )
+
+    def _learn_extraction_rendered(
+        self, domain: str, url: str
+    ) -> tuple[AdapterNames, str]:
+        """Learn from the task's own page fetched once through the browser."""
+        try:
+            page = self._fetch_page(url)
+        except Exception as exc:
+            raise UnlearnablePage(f"the rendered fetch failed: {exc}") from exc
+        return self._learn_extraction(domain, url, page, rendered=True)
 
     def process_task(self, message: bytes, queue_name: str) -> bool:
         """Route a learning task to the generation flow for its artifact and type.
@@ -305,7 +312,10 @@ class LearningTaskRunner(DetailChain, BoardRechain):
             elif adapter_type == "discovery":
                 names, model_name = self._learn_discovery(domain, url, raw_html)
             else:
-                names, model_name = self._learn_extraction(domain, url, raw_html)
+                try:
+                    names, model_name = self._learn_extraction(domain, url, raw_html)
+                except UnlearnablePage:
+                    names, model_name = self._learn_extraction_rendered(domain, url)
             resolved_type = mapping_type if kind == "mapping" else adapter_type
             probe_note = ""
             if mapping_type == "index":

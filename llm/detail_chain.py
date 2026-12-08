@@ -5,7 +5,7 @@ from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from llm.board_chain import sample_postings
+from llm.board_chain import fetch_page, sample_postings
 from llm.learning_errors import UnlearnablePage
 from publisher.publisher import FollowOn
 
@@ -19,6 +19,9 @@ class DetailChain:
         self, start_url: str, index_path: Path, render: bool = False
     ) -> list[dict]:
         return sample_postings(start_url, index_path, render)
+
+    def _fetch_page(self, url: str) -> str:
+        return fetch_page(url)
 
     def _chain(
         self,
@@ -60,10 +63,7 @@ class DetailChain:
     ) -> tuple[FollowOn | None, str, bool]:
         """One sampling pass, also saying whether a truth agent grounded nothing."""
         try:
-            if render:
-                records = self._sample_postings(url, artifact_path, render=True)
-            else:
-                records = self._sample_postings(url, artifact_path)
+            records = self._sample_postings(url, artifact_path, render=render)
         except Exception as exc:
             logger.error("Detail chain for %s did not run: %s", domain, exc)
             return None, f"the one-shot run failed: {exc}", False
