@@ -48,6 +48,7 @@ class AdapterRegistry:
         self._index_registry: dict[str, Union[type[IndexMapping], IndexMapping]] = {}
         self._detail_registry: dict[str, Union[type[DetailMapping], DetailMapping]] = {}
         self._overlays: dict[str, DetailMapping] = {}
+        self._detail_documents: dict[str, str] = {}
         self._auto_discover(
             adapters_dir if adapters_dir is not None else _DEFAULT_ADAPTERS_DIR
         )
@@ -144,6 +145,14 @@ class AdapterRegistry:
             return None
         return entry() if inspect.isclass(entry) else entry
 
+    def get_detail_base(self, url: str) -> Optional[str]:
+        """Return the basename of the host detail document for *url*, or None.
+
+        An overlay names this as the mapping it extends.
+        """
+        domain = self._domain_from_url(url)
+        return self._detail_documents.get(domain) if domain else None
+
     def has_discovery_adapter(self, url: str) -> bool:
         domain = self._domain_from_url(url)
         return bool(domain and domain in self._discovery_registry)
@@ -215,6 +224,8 @@ class AdapterRegistry:
 
             if isinstance(mapping, DetailMapping):
                 detail_documents[doc_path.stem] = document
+                for domain in mapping.domains:
+                    self._detail_documents[domain] = doc_path.stem
             registry = (
                 self._index_registry
                 if isinstance(mapping, IndexMapping)

@@ -30,7 +30,9 @@ POSTING_URLS = (
 )
 
 
-class TestDetailMappingRequest(unittest.TestCase):
+class _RequestHarness(unittest.TestCase):
+    """A worker over in-memory Postgres stand-ins and a Redis whose SET honours NX."""
+
     def setUp(self):
         engine = create_engine("sqlite:///:memory:")
         Base.metadata.create_all(engine)
@@ -95,6 +97,8 @@ class TestDetailMappingRequest(unittest.TestCase):
     def _errors(self, logs):
         return [r for r in logs.records if r.levelno >= logging.ERROR]
 
+
+class TestDetailMappingRequest(_RequestHarness):
     def test_many_postings_of_one_host_enqueue_one_task(self):
         for url in POSTING_URLS:
             self._seed(url)
@@ -258,6 +262,104 @@ class TestDetailMappingRequest(unittest.TestCase):
 
         (event,) = self._events()
         self.assertEqual(event.reason, INGEST_REASON_NO_RULE)
+
+
+OVERLAY_SOURCE_URL = "https://api.ashbyhq.com/posting-api/job-board/Mistral?x=1"
+COMPANY_KEY = "api.ashbyhq.com/posting-api/job-board/mistral"
+OVERLAY_MARKER = f"LEARNING_REQUESTED:overlay:{COMPANY_KEY}"
+
+
+class TestOverlayRequest(_RequestHarness):
+    """A host mapping that states no company asks for the company's overlay."""
+
+    def setUp(self):
+        super().setUp()
+        self.result = {"title": "Engineer", "description": "Build things"}
+        mapping = MagicMock()
+        mapping.to_silver.side_effect = lambda *_: dict(self.result)
+        self.worker.registry.get_detail_mapping = MagicMock(return_value=mapping)
+        self.worker.registry.get_detail_base = MagicMock(
+            return_value="api_ashbyhq_com_posting_api_job_board_v1"
+        )
+
+    def _seed_overlay(self, url, raw_content='{"id": 1}'):
+        self._seed(url, raw_content=raw_content, source_url=OVERLAY_SOURCE_URL)
+
+    def test_missing_company_requests_an_overlay_once_per_company_key(self):
+        for url in POSTING_URLS:
+            self._seed_overlay(url)
+        for url in POSTING_URLS:
+            self._process(url)
+
+        self.worker.redis.lpush.assert_called_once()
+        self.assertEqual(
+            self.worker.redis.lpush.call_args.args[0], "extraction_learning_tasks"
+        )
+        self.assertEqual(
+            self.worker.redis.set.call_args_list,
+            [call(OVERLAY_MARKER, "1", nx=True, ex=1800)] * 3,
+        )
+
+    def test_overlay_payload_names_its_base_and_company_key(self):
+        self._seed_overlay(POSTING_URLS[0], raw_content='{"id":  1}')
+        self._process(POSTING_URLS[0])
+
+        payload = self._payload()
+        self.assertEqual(
+            set(payload),
+            {
+                "artifact",
+                "domain",
+                "url",
+                "body",
+                "extends",
+                "company_key",
+                "timestamp",
+            },
+        )
+        self.assertEqual(payload["artifact"], "overlay")
+        self.assertEqual(payload["extends"], "api_ashbyhq_com_posting_api_job_board_v1")
+        self.assertEqual(payload["company_key"], COMPANY_KEY)
+        self.assertEqual(payload["domain"], "api.ashbyhq.com")
+        self.assertEqual(payload["url"], OVERLAY_SOURCE_URL)
+        self.assertEqual(payload["body"], '{"id":  1}')
+
+    def test_two_companies_on_one_host_each_request_their_own_overlay(self):
+        self._seed_overlay(POSTING_URLS[0])
+        self._seed(
+            POSTING_URLS[1],
+            raw_content='{"id": 2}',
+            source_url="https://api.ashbyhq.com/posting-api/job-board/openai",
+        )
+        self._process(POSTING_URLS[0])
+        self._process(POSTING_URLS[1])
+
+        self.assertEqual(self.worker.redis.lpush.call_count, 2)
+
+    def test_missing_title_or_description_requests_nothing(self):
+        for missing in ("title", "description"):
+            with self.subTest(missing=missing):
+                self.result = {"title": "T", "description": "D"}
+                del self.result[missing]
+                self.worker.redis.reset_mock()
+                self._seed_overlay(f"https://x.example.com/{missing}")
+                self._process(f"https://x.example.com/{missing}")
+                self.worker.redis.set.assert_not_called()
+                self.worker.redis.lpush.assert_not_called()
+
+    def test_a_stated_company_requests_nothing(self):
+        self.result["company_name"] = "Mistral"
+        self._seed_overlay(POSTING_URLS[0])
+        self._process(POSTING_URLS[0])
+
+        self.worker.redis.lpush.assert_not_called()
+
+    def test_the_failure_is_still_recorded(self):
+        self._seed_overlay(POSTING_URLS[0])
+        self._process(POSTING_URLS[0])
+
+        (event,) = self._events()
+        self.assertEqual(event.stage, INGEST_STAGE_DETAIL)
 
 
 if __name__ == "__main__":

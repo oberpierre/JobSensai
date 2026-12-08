@@ -272,6 +272,14 @@ class OverlayResolutionTest(unittest.TestCase):
         silver = self._silver(registry, "https://feed.example.com/boards/acme")
         self.assertEqual(silver["company_name"], "Acme")
 
+    def test_detail_base_names_the_document_a_host_mapping_loaded_from(self):
+        registry = self._registry(feed_detail_v1=_HOST_DETAIL)
+        self.assertEqual(
+            registry.get_detail_base("https://feed.example.com/boards/acme"),
+            "feed_detail_v1",
+        )
+        self.assertIsNone(registry.get_detail_base("https://other.example.com/x"))
+
     def _assert_refused(self, overlay: dict) -> None:
         with self.assertLogs("adapters.registry", level="ERROR"):
             registry = self._registry(
