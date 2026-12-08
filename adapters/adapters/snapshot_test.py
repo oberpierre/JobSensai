@@ -3,11 +3,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from adapters.adapters._metadata import metadata_violations
 from adapters.adapters.base import DiscoveryAdapter, ExtractionAdapter
 from adapters.adapters.snapshot import (
     DiscoverySnapshotTest,
     ExtractionSnapshotTest,
-    metadata_violations,
 )
 
 _JOB_LINKS = ["https://example.com/a", "https://example.com/b"]

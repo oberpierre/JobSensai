@@ -6,86 +6,14 @@ the adapter's actual parsing rather than shape-only checks a stub could satisfy.
 
 import inspect
 import json
-import math
-import re
-from collections.abc import Iterator
+import tempfile
 from pathlib import Path
 
+from adapters.adapters._metadata import metadata_violations
 from adapters.adapters._pay import pay_violation
 from adapters.adapters.base import DetailMapping, IndexMapping
 from adapters.adapters.mapping import load_mapping_file
-
-_METADATA_KEY = re.compile(r"[a-z][a-z0-9_]*")
-_OTHER_SILVER_FIELDS = (
-    "title",
-    "company_name",
-    "employment_type",
-    "locations",
-    "categories",
-    "description",
-)
-
-
-def _is_empty(value: object) -> bool:
-    """Whether *value* is null or an empty string, list or object."""
-    return value is None or value == "" or value == [] or value == {}
-
-
-def _is_metadata_value(value: object) -> bool:
-    """Whether *value* is a string, a number or a list of those."""
-
-    # NaN and infinities are excluded because the web app renders only finite numbers.
-    def is_scalar(item: object) -> bool:
-        return isinstance(item, str) or (
-            isinstance(item, (int, float))
-            and not isinstance(item, bool)
-            and math.isfinite(item)
-        )
-
-    if isinstance(value, list):
-        return all(is_scalar(item) for item in value)
-    return is_scalar(value)
-
-
-def _strings(value: object) -> Iterator[str]:
-    """Every string in *value*, descending through lists and object values."""
-    if isinstance(value, str):
-        yield value
-    elif isinstance(value, list):
-        for item in value:
-            yield from _strings(item)
-    elif isinstance(value, dict):
-        for item in value.values():
-            yield from _strings(item)
-
-
-def metadata_violations(data: dict) -> list[str]:
-    """What in *data*'s ``metadata`` breaks the rules for that field, in key order."""
-    metadata = data.get("metadata")
-    if metadata is None:
-        return []
-    if not isinstance(metadata, dict):
-        return ["metadata is not an object"]
-    violations: list[str] = []
-    for key, value in metadata.items():
-        if not isinstance(key, str) or _METADATA_KEY.fullmatch(key) is None:
-            violations.append(f"metadata key {key!r} is not lower snake_case")
-        if any(
-            s.strip().lower().startswith(("http://", "https://"))
-            for s in _strings(value)
-        ):
-            violations.append(f"metadata[{key!r}] holds a URL")
-        if _is_empty(value):
-            continue
-        for field in _OTHER_SILVER_FIELDS:
-            if field in data and data[field] == value:
-                violations.append(f"metadata[{key!r}] repeats {field}")
-                break
-        if not _is_metadata_value(value):
-            violations.append(
-                f"metadata[{key!r}] is not a string, a number or a list of them"
-            )
-    return violations
+from adapters.registry import AdapterRegistry
 
 
 class DiscoverySnapshotTest:
@@ -401,15 +329,45 @@ class DetailMappingSnapshotTest:
         fixtures = self._fixtures_dir()
         self.document = json.loads((fixtures / "detail.json").read_text())
         self.snapshot = json.loads((fixtures / "expected.json").read_text())
-        self.mapping = load_mapping_file(self._mapping_path())
-        # An index document has no to_silver, and erroring here would report an
-        # AttributeError for every test instead of the one that names the kind.
         url = self.snapshot.get("url")
+        self.mapping = (
+            self._resolve_detail_mapping(url) if isinstance(url, str) else None
+        )
+        # Anything but a detail mapping has no to_silver, and erroring here would
+        # report an AttributeError for every test instead of the one that names it.
         self.data = (
             self.mapping.to_silver(self.document, url)
-            if isinstance(self.mapping, DetailMapping) and isinstance(url, str)
+            if isinstance(self.mapping, DetailMapping)
             else {}
         )
+
+    def _resolve_detail_mapping(self, url: str):
+        """Resolve *url* as Silver does, among this document and its overlays alone.
+
+        A sibling document for the same domain, or an overlay of another host
+        mapping, would otherwise be evaluated in this document's place.
+        """
+        path = self._mapping_path()
+        own = json.loads(path.read_text())
+        wanted = {path.stem}
+        if isinstance(own, dict) and own.get("type") == "overlay":
+            wanted.add(str(own.get("extends")))
+        for sibling in path.parent.glob("*.json"):
+            document = json.loads(sibling.read_text())
+            if (
+                isinstance(document, dict)
+                and document.get("type") == "overlay"
+                and document.get("extends") == path.stem
+            ):
+                wanted.add(sibling.stem)
+        with tempfile.TemporaryDirectory() as scratch:
+            for stem in wanted:
+                source = path.parent / f"{stem}.json"
+                if source.is_file():
+                    (Path(scratch) / source.name).write_text(source.read_text())
+            return AdapterRegistry(
+                mappings_dir=Path(scratch), adapters_dir=Path(scratch)
+            ).get_detail_mapping(url)
 
     def test_snapshot_names_its_url(self):
         url = self.snapshot.get("url")

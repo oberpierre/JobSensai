@@ -1,7 +1,6 @@
 {
   "jmespath": {
     "title": "data.name",
-    "company_name": "'NVIDIA'",
     "employment_type": "data.efcustomTextTimeType[0]",
     "locations": "data.locations",
     "categories": "[data.department]",

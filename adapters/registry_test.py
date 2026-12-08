@@ -194,5 +194,144 @@ class EscapeHatchDiscoveryTest(unittest.TestCase):
         self.assertEqual(type(mapping).__name__, "EscapeHatchIndexMapping")
 
 
+_HOST_DETAIL = {
+    "version": 1,
+    "type": "detail",
+    "domains": ["feed.example.com"],
+    "jmespath": {"title": "name", "company_name": "org", "description": "body"},
+}
+_DOC = {"name": "Engineer", "org": "Host Org", "body": "Build"}
+
+
+class OverlayResolutionTest(unittest.TestCase):
+    """A detail mapping is its host mapping with its company overlay laid over it."""
+
+    def _registry(self, **documents: dict) -> AdapterRegistry:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        for stem, document in documents.items():
+            (Path(tmp.name) / f"{stem}.json").write_text(json.dumps(document))
+        return AdapterRegistry(mappings_dir=Path(tmp.name))
+
+    @staticmethod
+    def _overlay(keys: list[str], expressions: dict, extends: str = "feed_detail_v1"):
+        return {
+            "version": 1,
+            "type": "overlay",
+            "extends": extends,
+            "company_keys": keys,
+            "jmespath": expressions,
+        }
+
+    def _silver(self, registry: AdapterRegistry, url: str) -> dict:
+        mapping = registry.get_detail_mapping(url)
+        self.assertIsNotNone(mapping)
+        return mapping.to_silver(_DOC, url)
+
+    def test_overlay_lays_its_fields_over_the_host_mapping(self):
+        registry = self._registry(
+            feed_detail_v1=_HOST_DETAIL,
+            feed_acme_overlay_v1=self._overlay(
+                ["feed.example.com/boards/acme"], {"company_name": "'Acme'"}
+            ),
+        )
+        silver = self._silver(registry, "https://feed.example.com/boards/acme?x=1")
+        self.assertEqual(silver["company_name"], "Acme")
+        self.assertEqual(silver["title"], "Engineer")
+
+    def test_a_posting_no_overlay_covers_gets_the_host_mapping_alone(self):
+        registry = self._registry(
+            feed_detail_v1=_HOST_DETAIL,
+            feed_acme_overlay_v1=self._overlay(
+                ["feed.example.com/boards/acme"], {"company_name": "'Acme'"}
+            ),
+        )
+        silver = self._silver(registry, "https://feed.example.com/boards/acmecorp")
+        self.assertEqual(silver["company_name"], "Host Org")
+
+    def test_the_longest_covering_key_wins(self):
+        registry = self._registry(
+            feed_detail_v1=_HOST_DETAIL,
+            a_overlay_v1=self._overlay(
+                ["feed.example.com/boards/acme"], {"company_name": "'Long'"}
+            ),
+            b_overlay_v1=self._overlay(
+                ["feed.example.com/boards"], {"company_name": "'Short'"}
+            ),
+        )
+        silver = self._silver(registry, "https://FEED.example.com/Boards/Acme/")
+        self.assertEqual(silver["company_name"], "Long")
+
+    def test_two_overlays_listing_one_key_warn_naming_both_documents(self):
+        with self.assertLogs("adapters.registry", level="WARNING") as logs:
+            registry = self._registry(
+                feed_detail_v1=_HOST_DETAIL,
+                a_overlay_v1=self._overlay(
+                    ["feed.example.com/boards/acme"], {"company_name": "'First'"}
+                ),
+                b_overlay_v1=self._overlay(
+                    ["feed.example.com/boards/acme"], {"company_name": "'Second'"}
+                ),
+            )
+        self.assertIn("a_overlay_v1.json", logs.output[0])
+        self.assertIn("b_overlay_v1.json", logs.output[0])
+        silver = self._silver(registry, "https://feed.example.com/boards/acme")
+        self.assertEqual(silver["company_name"], "Second")
+
+    def test_overlay_loads_before_its_base_in_file_order(self):
+        registry = self._registry(
+            a_overlay_v1=self._overlay(
+                ["feed.example.com/boards/acme"], {"company_name": "'Acme'"}
+            ),
+            feed_detail_v1=_HOST_DETAIL,
+        )
+        silver = self._silver(registry, "https://feed.example.com/boards/acme")
+        self.assertEqual(silver["company_name"], "Acme")
+
+    def test_detail_base_names_the_document_a_host_mapping_loaded_from(self):
+        registry = self._registry(feed_detail_v1=_HOST_DETAIL)
+        self.assertEqual(
+            registry.get_detail_base("https://feed.example.com/boards/acme"),
+            "feed_detail_v1",
+        )
+        self.assertIsNone(registry.get_detail_base("https://other.example.com/x"))
+
+    def _assert_refused(self, overlay: dict) -> None:
+        with self.assertLogs("adapters.registry", level="ERROR"):
+            registry = self._registry(
+                feed_detail_v1=_HOST_DETAIL, bad_overlay_v1=overlay
+            )
+        silver = self._silver(registry, "https://feed.example.com/boards/acme")
+        self.assertEqual(silver["company_name"], "Host Org")
+
+    def test_overlay_naming_a_missing_base_is_refused(self):
+        self._assert_refused(
+            self._overlay(
+                ["feed.example.com/boards/acme"],
+                {"company_name": "'Acme'"},
+                extends="nope_detail_v1",
+            )
+        )
+
+    def test_overlay_with_an_unsupported_version_is_refused(self):
+        for version in (2, None):
+            with self.subTest(version=version):
+                overlay = self._overlay(
+                    ["feed.example.com/boards/acme"], {"company_name": "'Acme'"}
+                )
+                overlay["version"] = version
+                self._assert_refused(overlay)
+
+    def test_overlay_for_a_host_its_base_does_not_declare_is_refused(self):
+        self._assert_refused(
+            self._overlay(["other.example.com/boards/acme"], {"company_name": "'Acme'"})
+        )
+
+    def test_overlay_stating_a_non_detail_field_is_refused(self):
+        self._assert_refused(
+            self._overlay(["feed.example.com/boards/acme"], {"postings": "jobs"})
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

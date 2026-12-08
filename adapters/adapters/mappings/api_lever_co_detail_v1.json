@@ -1,7 +1,6 @@
 {
   "jmespath": {
     "title": "text",
-    "company_name": "'Crypto.com'",
     "employment_type": "categories.commitment",
     "locations": "categories.allLocations",
     "categories": "categories.[department, team]",

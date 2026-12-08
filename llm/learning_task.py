@@ -17,13 +17,14 @@ from llm.board_rechain import BoardRechain
 from llm.detail_chain import DetailChain
 from llm.learning_errors import TruthAgentUnreadable, UnlearnablePage
 from llm.mapping_learning import (
-    budget_chars,
     company_note,
     content_url_note,
     learn_mapping,
     paging_note,
 )
+from llm.mapping_task import DroppedTask, read_mapping_task
 from llm.model import LLMModel, extraction_num_ctx, index_num_ctx
+from llm.overlay_learning import learn_overlay, move_literal_company
 from llm.paging_probe import probe_next_page
 from publisher.publisher import FollowOn
 
@@ -41,15 +42,24 @@ class LearningTaskRunner(DetailChain, BoardRechain):
         def learn(raw: str, source: str, _rendered: bool) -> FollowOn:
             model = LLMModel(base_url=self.llm_url, num_ctx=extraction_num_ctx())
             names, _ = learn_mapping(model, domain, source, json.loads(raw), "detail")
+            moved = move_literal_company(names, domain, source)
             paths = staged_paths(names.basename, "mapping")
             passed, output = self._run_adapter_tests(paths)
+            notes = company_note(names)
+            if moved is not None:
+                overlay_paths = staged_paths(moved[0].basename, "mapping")
+                overlay_passed, overlay_output = self._run_adapter_tests(overlay_paths)
+                paths = [*paths, *overlay_paths]
+                passed = passed and overlay_passed
+                output = f"{output}\n{overlay_output}"
+                notes = moved[1]
             return FollowOn(
                 adapter_type="detail",
                 kind="mapping",
                 paths=paths,
                 passed=passed,
                 test_output=output,
-                notes=company_note(names),
+                notes=notes,
             )
 
         return self._chain(
@@ -113,6 +123,9 @@ class LearningTaskRunner(DetailChain, BoardRechain):
         # site reads this one binding rather than picking its own.
         lease_type = adapter_type
         domain: str | None = None
+        # The company an overlay task is learned for, which leases and names it
+        # where a mapping task uses the host.
+        overlay_key: str | None = None
         lock_key: str | None = None
         # Bound early like domain and lock_key: the UnlearnablePage except clause
         # below reads it, and it must exist even if the try raises before the
@@ -125,106 +138,18 @@ class LearningTaskRunner(DetailChain, BoardRechain):
             raw_html: str | None = None
 
             if "artifact" in task:
-                # A JSON null is a present key with a wrong value, and must be
-                # dropped here: task.get() would return None for this and for an
-                # absent key alike, routing a null artifact to the adapter path.
-                if task["artifact"] != "mapping":
-                    logger.error(
-                        "Dropping mapping task on %s: artifact=%r is not 'mapping'"
-                        " (domain=%s url=%s)",
-                        queue_name,
-                        task.get("artifact"),
-                        task.get("domain"),
-                        task.get("url"),
-                    )
+                read = read_mapping_task(task, queue_name)
+                if isinstance(read, DroppedTask):
+                    logger.error(*read.log_args)
                     return False
-
-                # Never the netloc fallback below: the registry looks up by
-                # hostname, and a raw netloc can carry a port the registry
-                # never registered a mapping under.
-                domain = task.get("domain") or None
-                if not domain:
-                    logger.error(
-                        "Dropping mapping task on %s: no domain (url=%s)",
-                        queue_name,
-                        task.get("url"),
-                    )
-                    return False
-
-                url = task.get("url") or None
-                if not url:
-                    logger.error(
-                        "Dropping mapping task on %s: no url (domain=%s)",
-                        queue_name,
-                        domain,
-                    )
-                    return False
-
-                body = task.get("body") or None
-                if not body:
-                    logger.error(
-                        "Dropping mapping task on %s: no body (domain=%s url=%s)",
-                        queue_name,
-                        domain,
-                        url,
-                    )
-                    return False
-
-                if queue_name == "discovery_learning_tasks":
-                    mapping_type = "index"
-                elif queue_name == "extraction_learning_tasks":
-                    mapping_type = "detail"
-                else:
-                    # LLMWorker consumes only those two queues, so this is a
-                    # guard against a caller's bug rather than a real path.
-                    logger.error(
-                        "Dropping mapping task for %s: %s is not a learning queue",
-                        domain,
-                        queue_name,
-                    )
-                    return False
-
-                # Knowable without inspecting the task, so it runs here rather
-                # than at the top of process_task, where it would drop every
-                # HTML discovery and extraction task too on a misconfigured knob.
-                knob = (
-                    "INDEX_NUM_CTX" if mapping_type == "index" else "EXTRACTION_NUM_CTX"
-                )
-                budget = budget_chars(mapping_type)
-                if budget <= 0:
-                    logger.error(
-                        "Dropping mapping task for %s: %s yields a budget of %d "
-                        "chars; fix %s",
-                        domain,
-                        knob,
-                        budget,
-                        knob,
-                    )
-                    return False
-
-                # The data axis, separate from the configuration checks above:
-                # a producer that already parsed the body lands here rather than
-                # in the generic handler, which would report "Unexpected error".
-                try:
-                    document = json.loads(body)
-                except (json.JSONDecodeError, TypeError) as exc:
-                    logger.error(
-                        "Dropping mapping task for %s: body is not JSON: %s",
-                        domain,
-                        exc,
-                    )
-                    return False
-                if not isinstance(document, (dict, list)):
-                    logger.error(
-                        "Dropping mapping task for %s: body is %s, not an object "
-                        "or array",
-                        domain,
-                        type(document).__name__,
-                    )
-                    return False
+                domain, url = read.domain, read.url
+                document, mapping_type = read.document, read.mapping_type
+                overlay_key = read.overlay_key
 
                 kind = "mapping"
                 lease_type = mapping_type
+                if overlay_key:
+                    lease_type = "overlay"
             else:
                 domain = task.get("domain") or None
                 if not domain:
@@ -243,6 +168,8 @@ class LearningTaskRunner(DetailChain, BoardRechain):
                 url = task.get("url") or f"https://{domain}"
                 lease_type = adapter_type
 
+            if overlay_key:
+                domain = overlay_key
             lock_key = f"LEARNING_IN_PROGRESS:{lease_type}:{domain}"
             logger.info("Processing %s task for domain: %s", lease_type, domain)
 
@@ -255,7 +182,7 @@ class LearningTaskRunner(DetailChain, BoardRechain):
             # so every crawl re-enqueues, because GitHub is what knows the work
             # is already done.
             names = (
-                _mapping_names(domain, mapping_type)
+                _mapping_names(domain, "overlay" if overlay_key else mapping_type)
                 if kind == "mapping"
                 else _adapter_names(domain, adapter_type)
             )
@@ -269,6 +196,8 @@ class LearningTaskRunner(DetailChain, BoardRechain):
                 pr_state = self.publisher.has_existing_pr(
                     branch_basename, kind=kind, also=(names.basename,)
                 )
+            elif overlay_key:
+                pr_state = self.publisher.has_existing_pr(branch_basename, kind=kind)
             else:
                 pr_state = self.publisher.has_existing_pr(
                     branch_basename,
@@ -301,7 +230,12 @@ class LearningTaskRunner(DetailChain, BoardRechain):
                 self.release_learning(domain, lease_type)
                 return False
 
-            if kind == "mapping":
+            if overlay_key:
+                model = LLMModel(base_url=self.llm_url, num_ctx=extraction_num_ctx())
+                names, model_name = learn_overlay(
+                    model, task["extends"], overlay_key, url, document
+                )
+            elif kind == "mapping":
                 num_ctx = (
                     index_num_ctx() if mapping_type == "index" else extraction_num_ctx()
                 )
@@ -317,10 +251,18 @@ class LearningTaskRunner(DetailChain, BoardRechain):
                 except UnlearnablePage:
                     names, model_name = self._learn_extraction_rendered(domain, url)
             resolved_type = mapping_type if kind == "mapping" else adapter_type
+            if overlay_key:
+                resolved_type = "overlay"
             probe_note = ""
             if mapping_type == "index":
                 probe_note = probe_next_page(names, url, self._sample_postings)
 
+            # Before the gate, so the host mapping is tested as it is committed.
+            moved = (
+                move_literal_company(names, domain, url)
+                if mapping_type == "detail" and not overlay_key
+                else None
+            )
             staged = staged_paths(names.basename, kind)
             passed, test_output = self._run_adapter_tests(staged)
             logger.info(
@@ -345,6 +287,19 @@ class LearningTaskRunner(DetailChain, BoardRechain):
                     if note
                 )
             then: list[FollowOn] = []
+            if moved is not None:
+                overlay_paths = staged_paths(moved[0].basename, "mapping")
+                overlay_passed, overlay_output = self._run_adapter_tests(overlay_paths)
+                notes = moved[1]
+                then.append(
+                    FollowOn(
+                        adapter_type="overlay",
+                        kind="mapping",
+                        paths=overlay_paths,
+                        passed=overlay_passed,
+                        test_output=overlay_output,
+                    )
+                )
             follow_on: FollowOn | None = None
             unchained = ""
             if is_index:

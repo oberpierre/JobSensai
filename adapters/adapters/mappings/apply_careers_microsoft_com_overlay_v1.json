@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "type": "overlay",
+  "extends": "apply_careers_microsoft_com_detail_v1",
+  "company_keys": [
+    "apply.careers.microsoft.com"
+  ],
+  "jmespath": {
+    "company_name": "'Microsoft'"
+  }
+}

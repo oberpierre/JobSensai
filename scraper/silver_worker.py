@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 import redis
 from sqlalchemy.orm import Session
 
+from adapters.adapters._overlay import company_key
 from adapters.adapters._pay import pay_violation
 from adapters.registry import AdapterRegistry
 from scraper.database import SessionLocal, init_db
@@ -32,6 +33,7 @@ _MAPPED_CONTENT_TYPE = "application/json"
 
 # Not the learner's LEARNING_IN_PROGRESS lease, which would make it drop the task.
 _DETAIL_REQUEST_KEY_PREFIX = "LEARNING_REQUESTED:detail:"
+_OVERLAY_REQUEST_KEY_PREFIX = "LEARNING_REQUESTED:overlay:"
 _DETAIL_REQUEST_TTL_SECONDS = 1800
 
 # Required Silver fields, matching _save_job_posting's own blank check.
@@ -309,6 +311,7 @@ class SilverWorker:
         cleaned = {k: v for k, v in mapped.items() if v is not None}
         violation = _mapped_shape_violation(cleaned)
         if violation is not None:
+            self._request_overlay_if_company_missing(raw_job, cleaned)
             logger.error(
                 f"mapped row for {hostname} (posting {url}) failed shape check: "
                 f"{violation}"
@@ -325,59 +328,91 @@ class SilverWorker:
 
         self._save_job_posting(db, url, cleaned)
 
+    def _request_overlay_if_company_missing(
+        self, raw_job: RawJobPosting, mapped: dict
+    ) -> None:
+        """Ask for a company overlay when only the company is missing.
+
+        A missing title or description is the host mapping's fault for every company
+        at once, so an overlay per company would only restate the same fix.
+        """
+        company = mapped.get("company_name")
+        if isinstance(company, str) and company.strip():
+            return
+        for field in ("title", "description"):
+            value = mapped.get(field)
+            if not isinstance(value, str) or not value.strip():
+                return
+        source_url = raw_job.source_url
+        key = company_key(source_url)
+        base = self.registry.get_detail_base(source_url)
+        hostname = urlsplit(source_url).hostname
+        if key is None or base is None or hostname is None:
+            return
+        self._enqueue_learning_task(
+            f"{_OVERLAY_REQUEST_KEY_PREFIX}{key}",
+            f"overlay for {key}",
+            {
+                "artifact": "overlay",
+                "domain": hostname,
+                "url": source_url,
+                "body": raw_job.raw_content,
+                "extends": base,
+                "company_key": key,
+            },
+        )
+
     def _request_detail_mapping(
         self, source_url: str, hostname: Optional[str], body: str
     ) -> None:
         """Ask the learner for a detail mapping, once per host per TTL."""
-        if self.redis is None:
-            logger.error(
-                f"No Redis client; detail mapping learning task for {hostname} "
-                "was not enqueued"
-            )
-            return
-
         if not hostname:
             logger.error(
                 f"No hostname in {source_url}; detail mapping learning task "
                 "was not enqueued"
             )
             return
+        self._enqueue_learning_task(
+            f"{_DETAIL_REQUEST_KEY_PREFIX}{hostname}",
+            f"detail mapping for {hostname}",
+            {
+                "artifact": "mapping",
+                "domain": hostname,
+                "url": source_url,
+                "body": body,
+            },
+        )
 
-        key = f"{_DETAIL_REQUEST_KEY_PREFIX}{hostname}"
+    def _enqueue_learning_task(self, key: str, label: str, fields: dict) -> None:
+        """Claim *key* for the TTL and queue *fields* as an extraction learning task."""
+        if self.redis is None:
+            logger.error(f"No Redis client; learning task for {label} was not enqueued")
+            return
         try:
             claimed = self.redis.set(key, "1", nx=True, ex=_DETAIL_REQUEST_TTL_SECONDS)
         except Exception as e:
             logger.error(
-                f"Could not claim the detail mapping request for {hostname}, so the "
-                f"learning task was not enqueued: {e}"
+                f"Could not claim the request for {label}, so the learning task "
+                f"was not enqueued: {e}"
             )
             return
         if not claimed:
             return
 
-        payload = {
-            "artifact": "mapping",
-            "domain": hostname,
-            "url": source_url,
-            "body": body,
-            "timestamp": datetime.now(UTC).isoformat(),
-        }
+        payload = {**fields, "timestamp": datetime.now(UTC).isoformat()}
         try:
             self.redis.lpush("extraction_learning_tasks", json.dumps(payload))
         except Exception as e:
-            logger.error(
-                f"Could not enqueue the detail mapping learning task for "
-                f"{hostname}: {e}"
-            )
+            logger.error(f"Could not enqueue the learning task for {label}: {e}")
             try:
                 self.redis.delete(key)
             except Exception as delete_error:
                 logger.error(
-                    f"Could not release the request key for {hostname} "
-                    f"({delete_error}), so the host waits out the TTL"
+                    f"Could not release the request key for {label} "
+                    f"({delete_error}), so it waits out the TTL"
                 )
             return
-        logger.info(f"Enqueued a detail mapping learning task for {hostname}")
+        logger.info(f"Enqueued a learning task for {label}")
 
     def _save_job_posting(self, db: Session, url: str, data: dict):
         # title, company_name and description back NOT NULL columns. A missing one is a

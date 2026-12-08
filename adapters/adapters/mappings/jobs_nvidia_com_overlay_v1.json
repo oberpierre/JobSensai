@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "type": "overlay",
+  "extends": "jobs_nvidia_com_detail_v1",
+  "company_keys": [
+    "jobs.nvidia.com"
+  ],
+  "jmespath": {
+    "company_name": "'NVIDIA'"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "type": "overlay",
+  "extends": "api_ashbyhq_com_detail_v1",
+  "company_keys": [
+    "api.ashbyhq.com/posting-api/job-board/openai"
+  ],
+  "jmespath": {
+    "company_name": "'OpenAI'"
+  }
+}

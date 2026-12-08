@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "type": "overlay",
+  "extends": "api_lever_co_detail_v1",
+  "company_keys": [
+    "api.lever.co/v0/postings/crypto"
+  ],
+  "jmespath": {
+    "company_name": "'Crypto.com'"
+  }
+}

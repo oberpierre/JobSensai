@@ -87,7 +87,7 @@ class MappingNames(NamedTuple):
     test_class: str
 
 
-_MAPPING_TYPES = frozenset({"index", "detail"})
+_MAPPING_TYPES = frozenset({"index", "detail", "overlay"})
 
 
 def _mapping_names(domain: str, mapping_type: str, version: int = 1) -> MappingNames:

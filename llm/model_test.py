@@ -14,6 +14,7 @@ from llm.model import (
     build_expected_prompt,
     build_mapping_code_prompt,
     build_mapping_expected_prompt,
+    build_overlay_code_prompt,
     index_num_ctx,
     parse_json_object,
 )
@@ -140,6 +141,33 @@ class TestPromptBuilders(unittest.TestCase):
         self.assertIn("job_links", prompt)
         self.assertIn("absolute", prompt)
         self.assertNotIn("$body", prompt)
+
+    def test_overlay_code_prompt_carries_its_inputs_and_no_placeholder(self):
+        prompt = build_overlay_code_prompt(
+            {"jmespath": {"title": "HOSTEXPR"}},
+            {"title": "HOSTRESULT"},
+            {"company_name": "GROUNDEDCO"},
+            ["company_name", "locations"],
+            "https://feed.example.com/boards/acme",
+            "POSTINGBODY",
+        )
+        for text in (
+            "HOSTEXPR",
+            "HOSTRESULT",
+            "GROUNDEDCO",
+            "company_name, locations",
+            "https://feed.example.com/boards/acme",
+            "POSTINGBODY",
+            _SILVER_FIELD_DEFINITIONS,
+        ):
+            self.assertIn(text, prompt)
+        self.assertIsNone(re.search(r"\$[a-z_]+", prompt))
+
+    def test_generate_overlay_sends_the_overlay_prompt(self):
+        model = LLMModel.__new__(LLMModel)
+        model.generate_response = MagicMock(return_value="{}")
+        model.generate_overlay({"jmespath": {}}, {}, {}, ["title"], "u", "BODY")
+        self.assertIn("BODY", model.generate_response.call_args.args[0])
 
     def test_mapping_prompts_tell_the_agents_when_the_response_was_cut(self):
         for build, args in (

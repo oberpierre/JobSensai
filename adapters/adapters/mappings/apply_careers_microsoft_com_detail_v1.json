@@ -1,7 +1,6 @@
 {
   "jmespath": {
     "title": "data.name",
-    "company_name": "'Microsoft'",
     "employment_type": "data.efcustomTextEmploymentType[0]",
     "locations": "data.locations",
     "categories": "[data.efcustomTextTaDisciplineName, data.efcustomTextCurrentProfession][]",
