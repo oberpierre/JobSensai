@@ -27,6 +27,20 @@ HTTPCACHE_DIR = "/tmp/jobsensai-httpcache"
 HTTPCACHE_IGNORE_HTTP_CODES = [429]
 HTTPCACHE_STORAGE = "scrapy.extensions.httpcache.FilesystemCacheStorage"
 
+# A request marked playwright=True is rendered, and any other is fetched as before.
+TWISTED_REACTOR = "twisted.internet.asyncioreactor.AsyncioSelectorReactor"
+DOWNLOAD_HANDLERS = {
+    "http": "scrapy_playwright.handler.ScrapyPlaywrightDownloadHandler",
+    "https": "scrapy_playwright.handler.ScrapyPlaywrightDownloadHandler",
+}
+PLAYWRIGHT_BROWSER_TYPE = "chromium"
+PLAYWRIGHT_LAUNCH_OPTIONS = {"headless": True}
+PLAYWRIGHT_WAIT_UNTIL = os.getenv("PLAYWRIGHT_WAIT_UNTIL", "networkidle")
+PLAYWRIGHT_MAX_CONTEXTS = int(os.getenv("PLAYWRIGHT_MAX_CONTEXTS", 1))
+PLAYWRIGHT_MAX_PAGES_PER_CONTEXT = int(os.getenv("PLAYWRIGHT_MAX_PAGES_PER_CONTEXT", 1))
+# Without this the browser announces itself as Chrome instead of as the crawler.
+PLAYWRIGHT_CONTEXTS = {"default": {"user_agent": USER_AGENT}}
+
 ITEM_PIPELINES = {
     "scraper.pipelines.BronzeLayerPipeline": 300,
 }

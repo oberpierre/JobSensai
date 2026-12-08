@@ -23,6 +23,7 @@ from scrapy.crawler import Crawler
 
 from adapters.adapters import filters
 from adapters.registry import AdapterRegistry
+from scraper import settings
 from scraper.database import SessionLocal
 from scraper.items import RawJobItem
 from scraper.models import START_URL_TYPE_API, START_URL_TYPE_HTML_CRAWL, StartUrl
@@ -124,6 +125,25 @@ class DiscoverySpider(BaseJobSpider):
         logger.info(f"Parsing search page: {response.url}")
 
         start_url_id: uuid.UUID | None = response.meta.get("start_url_id")
+
+        # A page with no anchors is a shell, so it has nothing to learn from.
+        if not response.css("a"):
+            if not response.meta.get("playwright"):
+                logger.info("No anchors on %s, fetching it rendered", response.url)
+                yield response.request.replace(
+                    meta={
+                        **response.request.meta,
+                        "playwright": True,
+                        # The cache keys on the URL, so it would return the shell.
+                        "dont_cache": True,
+                        "playwright_page_goto_kwargs": {
+                            "wait_until": settings.PLAYWRIGHT_WAIT_UNTIL
+                        },
+                    },
+                    dont_filter=True,
+                )
+            return
+
         adapter = self.registry.get_discovery_adapter(response.url)
 
         # If no adapter, log fallback and STOP spidering for this domain/url path

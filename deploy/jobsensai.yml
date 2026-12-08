@@ -72,10 +72,8 @@ workloads:
     # DiscoverySpider.start_requests reads the start_urls table before it
     # yields anything, so the crawler needs Postgres too, not just Redis.
     env_from: [jobsensai-postgres, jobsensai-redis]
-    # Sized for an HTTP crawler: no request goes through scrapy-playwright, so
-    # no Chromium page ever launches. Wiring scrapy-playwright must raise this
-    # limit or cap concurrency in the same change, since each concurrent
-    # request would then become a browser page.
+    # Rendering runs one browser context and one page at a time, so a rendered
+    # request adds one Chromium page to this limit rather than one per request.
     resources:
       requests: { cpu: 200m, memory: 512Mi }
       limits: { cpu: 2000m, memory: 2Gi }

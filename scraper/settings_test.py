@@ -105,5 +105,24 @@ class TestDownloadSettings(unittest.TestCase):
                     self.assertEqual(len(server.requests), 2)
 
 
+class TestRenderingSettings(unittest.TestCase):
+    def test_rendered_requests_use_scrapy_playwright_as_the_crawler(self) -> None:
+        module = importlib.reload(settings_module)
+        handler = "scrapy_playwright.handler.ScrapyPlaywrightDownloadHandler"
+        self.assertEqual(module.DOWNLOAD_HANDLERS, {"http": handler, "https": handler})
+        self.assertEqual(
+            module.TWISTED_REACTOR,
+            "twisted.internet.asyncioreactor.AsyncioSelectorReactor",
+        )
+        self.assertEqual(module.PLAYWRIGHT_BROWSER_TYPE, "chromium")
+        self.assertEqual(module.PLAYWRIGHT_WAIT_UNTIL, "networkidle")
+        self.assertEqual(module.PLAYWRIGHT_MAX_CONTEXTS, 1)
+        self.assertEqual(module.PLAYWRIGHT_MAX_PAGES_PER_CONTEXT, 1)
+        self.assertTrue(module.PLAYWRIGHT_LAUNCH_OPTIONS["headless"])
+        self.assertEqual(
+            module.PLAYWRIGHT_CONTEXTS["default"]["user_agent"], module.USER_AGENT
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -286,5 +286,40 @@ class TestParseJob(unittest.TestCase):
         self.assertEqual(items[0]["content_type"], "text/html")
 
 
+class TestShellListing(unittest.TestCase):
+    SHELL = "<html><body><div id='root'></div><script>app()</script></body></html>"
+
+    def _spider(self) -> DiscoverySpider:
+        spider = DiscoverySpider()
+        spider.redis_client = MagicMock()
+        return spider
+
+    def _response(self, meta: dict | None = None) -> HtmlResponse:
+        url = "https://shell.example.com/jobs"
+        request = Request(url, meta={"start_url_id": None, **(meta or {})})
+        return HtmlResponse(url, body=self.SHELL, encoding="utf-8", request=request)
+
+    def test_shell_listing_is_rendered_once_without_learning(self):
+        spider = self._spider()
+
+        retries = list(spider.parse(self._response()))
+
+        self.assertEqual(len(retries), 1)
+        self.assertEqual(retries[0].url, "https://shell.example.com/jobs")
+        self.assertTrue(retries[0].meta["playwright"])
+        self.assertTrue(retries[0].dont_filter)
+        self.assertTrue(retries[0].meta["dont_cache"])
+        self.assertEqual(
+            retries[0].meta["playwright_page_goto_kwargs"],
+            {"wait_until": "networkidle"},
+        )
+        spider.redis_client.lpush.assert_not_called()
+
+        rendered = list(spider.parse(self._response({"playwright": True})))
+
+        self.assertEqual(rendered, [])
+        spider.redis_client.lpush.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
