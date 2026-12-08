@@ -578,7 +578,7 @@ class TestParseApiFilters(ParseApiTestCase):
 
     def test_filter_param_is_absent_from_the_url_actually_requested(self):
         stored_url = "https://api.example.com/jobs?filter.remote=true&content=true"
-        rows = [(None, stored_url, START_URL_TYPE_API)]
+        rows = [(None, stored_url, START_URL_TYPE_API, False)]
         with (
             patch.object(DiscoverySpider, "load_start_urls", return_value=rows),
             patch("scraper.spiders.discovery_spider.SessionLocal"),

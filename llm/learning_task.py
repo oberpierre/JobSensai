@@ -2,8 +2,6 @@
 
 import json
 import logging
-from collections.abc import Callable
-from pathlib import Path
 from urllib.parse import urlsplit
 
 from llm import adapter_files
@@ -15,8 +13,8 @@ from llm.adapter_files import (
     board_basename,
     staged_paths,
 )
-from llm.board_chain import sample_postings
 from llm.board_rechain import BoardRechain
+from llm.detail_chain import DetailChain
 from llm.learning_errors import TruthAgentUnreadable, UnlearnablePage
 from llm.mapping_learning import (
     budget_chars,
@@ -32,58 +30,15 @@ from publisher.publisher import FollowOn
 logger = logging.getLogger(__name__)
 
 
-class LearningTaskRunner(BoardRechain):
+class LearningTaskRunner(DetailChain, BoardRechain):
     """Runs one learning task against the Redis client, publisher, lease methods,
     per-type learning flows and llm_url its host provides.
     """
 
-    def _sample_postings(self, start_url: str, index_path: Path) -> list[dict]:
-        return sample_postings(start_url, index_path)
-
-    def _chain(
-        self,
-        domain: str,
-        url: str,
-        artifact_path: Path,
-        noun: str,
-        is_index_response: Callable[[str], bool],
-        learn: Callable[[str, str], FollowOn],
-    ) -> tuple[FollowOn | None, str]:
-        """Learn the board's detail artifact from a posting its index artifact finds.
-
-        Returns the follow-on, or None with the reason there is none, so the index
-        publishes alone and its pull request can say why.
-        """
-        try:
-            records = self._sample_postings(url, artifact_path)
-        except Exception as exc:
-            logger.error("Detail chain for %s did not run: %s", domain, exc)
-            return None, f"the one-shot run failed: {exc}"
-        if not records:
-            return None, "the one-shot run returned no records"
-        for record in records:
-            try:
-                raw = record["raw_content"]
-                if not raw.strip():
-                    reason = "the posting body was empty"
-                    continue
-                source = record["source_url"]
-                if urlsplit(source).hostname != domain:
-                    reason = f"the posting body came from another host, {source}"
-                    continue
-                if is_index_response(raw):
-                    reason = "the posting body was the index response itself"
-                    continue
-                return learn(raw, source), ""
-            except Exception as exc:
-                logger.error("Detail chain for %s failed on a body: %s", domain, exc)
-                reason = f"learning the {noun} failed: {exc}"
-        return None, reason
-
     def _chain_detail(
         self, domain: str, url: str, index_names: MappingNames, index_body: object
     ) -> tuple[FollowOn | None, str]:
-        def learn(raw: str, source: str) -> FollowOn:
+        def learn(raw: str, source: str, _rendered: bool) -> FollowOn:
             model = LLMModel(base_url=self.llm_url, num_ctx=extraction_num_ctx())
             names, _ = learn_mapping(model, domain, source, json.loads(raw), "detail")
             paths = staged_paths(names.basename, "mapping")
@@ -109,8 +64,8 @@ class LearningTaskRunner(BoardRechain):
     def _chain_extraction(
         self, domain: str, url: str, index_names: AdapterNames, index_html: str
     ) -> tuple[FollowOn | None, str]:
-        def learn(raw: str, source: str) -> FollowOn:
-            names, _ = self._learn_extraction(domain, source, raw)
+        def learn(raw: str, source: str, rendered: bool) -> FollowOn:
+            names, _ = self._learn_extraction(domain, source, raw, rendered=rendered)
             paths = staged_paths(names.basename, "adapter")
             passed, output = self._run_adapter_tests(paths)
             return FollowOn(
@@ -128,7 +83,18 @@ class LearningTaskRunner(BoardRechain):
             "extraction adapter",
             lambda raw: raw.strip() == index_html.strip(),
             learn,
+            retry_rendered=True,
         )
+
+    def _learn_extraction_rendered(
+        self, domain: str, url: str
+    ) -> tuple[AdapterNames, str]:
+        """Learn from the task's own page fetched once through the browser."""
+        try:
+            page = self._fetch_page(url)
+        except Exception as exc:
+            raise UnlearnablePage(f"the rendered fetch failed: {exc}") from exc
+        return self._learn_extraction(domain, url, page, rendered=True)
 
     def process_task(self, message: bytes, queue_name: str) -> bool:
         """Route a learning task to the generation flow for its artifact and type.
@@ -346,7 +312,10 @@ class LearningTaskRunner(BoardRechain):
             elif adapter_type == "discovery":
                 names, model_name = self._learn_discovery(domain, url, raw_html)
             else:
-                names, model_name = self._learn_extraction(domain, url, raw_html)
+                try:
+                    names, model_name = self._learn_extraction(domain, url, raw_html)
+                except UnlearnablePage:
+                    names, model_name = self._learn_extraction_rendered(domain, url)
             resolved_type = mapping_type if kind == "mapping" else adapter_type
             probe_note = ""
             if mapping_type == "index":

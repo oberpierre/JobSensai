@@ -22,14 +22,10 @@ def _sampler_binary() -> str:
     return found
 
 
-def sample_postings(start_url: str, index_path: Path) -> list[dict]:
-    """Records of the postings the index artifact finds on *start_url*'s first page.
-
-    Raises on a non-zero exit, a timeout or output that is not a JSON list, so the
-    caller never mistakes a failed run for a board with no postings.
-    """
+def _run_sampler(args: list[str]) -> list[dict]:
+    """The records the sampler prints on its last line, raising on any failed run."""
     result = subprocess.run(
-        [_sampler_binary(), start_url, str(index_path)],
+        [_sampler_binary(), *args],
         capture_output=True,
         text=True,
         timeout=SAMPLE_TIMEOUT_SECONDS,
@@ -40,3 +36,26 @@ def sample_postings(start_url: str, index_path: Path) -> list[dict]:
     if not isinstance(records, list):
         raise ValueError("sample_postings printed no JSON list")
     return records
+
+
+def sample_postings(
+    start_url: str, index_path: Path, render: bool = False
+) -> list[dict]:
+    """Records of the postings the index artifact finds on *start_url*'s first page.
+
+    Raises on a non-zero exit, a timeout or output that is not a JSON list, so the
+    caller never mistakes a failed run for a board with no postings. *render* has the
+    run fetch an HTML board's listing and every board's postings through the browser.
+    """
+    return _run_sampler([*(["--render"] if render else []), start_url, str(index_path)])
+
+
+def fetch_page(url: str) -> str:
+    """The body of *url* fetched through the browser, with no index artifact.
+
+    Raises like `sample_postings`, and when the run returns no record.
+    """
+    records = _run_sampler(["--page", url])
+    if not records:
+        raise ValueError("sample_postings --page printed no record")
+    return records[0]["raw_content"]

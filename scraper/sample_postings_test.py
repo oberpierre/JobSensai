@@ -228,7 +228,8 @@ class _HtmlBoard(BaseHTTPRequestHandler):
         else:
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
-            body = f"<html>page {self.path}</html>".encode()
+            anchor = '<a href="/">home</a>' if self.path.startswith("/listing") else ""
+            body = f"<html>{anchor}page {self.path}</html>".encode()
         self.end_headers()
         self.wfile.write(body)
 

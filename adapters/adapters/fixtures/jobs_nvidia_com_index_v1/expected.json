@@ -1,0 +1,29 @@
+{
+  "url": "https://jobs.nvidia.com/api/pcsx/search?domain=nvidia.com&location=Singapore&start=0&sort_by=timestamp&filter_include_remote=1",
+  "job_links": [
+    "https://jobs.nvidia.com/careers/job/893398948116",
+    "https://jobs.nvidia.com/careers/job/893398922868",
+    "https://jobs.nvidia.com/careers/job/893398511928",
+    "https://jobs.nvidia.com/careers/job/893397985869",
+    "https://jobs.nvidia.com/careers/job/893398212115",
+    "https://jobs.nvidia.com/careers/job/893398048788",
+    "https://jobs.nvidia.com/careers/job/893397739923",
+    "https://jobs.nvidia.com/careers/job/893397724854",
+    "https://jobs.nvidia.com/careers/job/893397209482",
+    "https://jobs.nvidia.com/careers/job/893395121479"
+  ],
+  "content_urls": {
+    "https://jobs.nvidia.com/careers/job/893398948116": "https://jobs.nvidia.com/api/pcsx/position_details?domain=nvidia.com&position_id=893398948116",
+    "https://jobs.nvidia.com/careers/job/893398922868": "https://jobs.nvidia.com/api/pcsx/position_details?domain=nvidia.com&position_id=893398922868",
+    "https://jobs.nvidia.com/careers/job/893398511928": "https://jobs.nvidia.com/api/pcsx/position_details?domain=nvidia.com&position_id=893398511928",
+    "https://jobs.nvidia.com/careers/job/893397985869": "https://jobs.nvidia.com/api/pcsx/position_details?domain=nvidia.com&position_id=893397985869",
+    "https://jobs.nvidia.com/careers/job/893398212115": "https://jobs.nvidia.com/api/pcsx/position_details?domain=nvidia.com&position_id=893398212115",
+    "https://jobs.nvidia.com/careers/job/893398048788": "https://jobs.nvidia.com/api/pcsx/position_details?domain=nvidia.com&position_id=893398048788",
+    "https://jobs.nvidia.com/careers/job/893397739923": "https://jobs.nvidia.com/api/pcsx/position_details?domain=nvidia.com&position_id=893397739923",
+    "https://jobs.nvidia.com/careers/job/893397724854": "https://jobs.nvidia.com/api/pcsx/position_details?domain=nvidia.com&position_id=893397724854",
+    "https://jobs.nvidia.com/careers/job/893397209482": "https://jobs.nvidia.com/api/pcsx/position_details?domain=nvidia.com&position_id=893397209482",
+    "https://jobs.nvidia.com/careers/job/893395121479": "https://jobs.nvidia.com/api/pcsx/position_details?domain=nvidia.com&position_id=893395121479"
+  },
+  "next_page_url": "https://jobs.nvidia.com/api/pcsx/search?domain=nvidia.com&location=Singapore&start=10&sort_by=timestamp&filter_include_remote=1",
+  "next_page_evidence": "start"
+}

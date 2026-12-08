@@ -244,6 +244,10 @@ class ExtractionSnapshotTest:
             actual = (self.data.get("description") or "").strip()
             self.assertEqual(actual, expected.strip(), "description")
 
+    def test_declares_rendering_when_snapshot_was_rendered(self):
+        if self.snapshot.get("rendered") is True:
+            self.assertIs(self.adapter_cls.rendered, True, "rendered")
+
     def test_snapshot_pins_a_title_and_a_description(self):
         title = self.snapshot.get("title")
         description = self.snapshot.get("description")

@@ -3,7 +3,7 @@ import unittest
 import uuid
 from unittest.mock import MagicMock, patch
 
-from scrapy.http import HtmlResponse, Request
+from scrapy.http import HtmlResponse, Request, TextResponse
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
@@ -48,7 +48,7 @@ class TestLoadStartUrls(unittest.TestCase):
         rows = DiscoverySpider.load_start_urls(self.session)
 
         self.assertEqual(
-            [(url, t) for _id, url, t in rows],
+            [(url, t) for _id, url, t, _r in rows],
             [
                 ("https://alpha.example.com", START_URL_TYPE_HTML_CRAWL),
                 ("https://beta.example.com/api", START_URL_TYPE_API),
@@ -77,7 +77,9 @@ class TestLoadStartUrls(unittest.TestCase):
 
         rows = DiscoverySpider.load_start_urls(self.session)
 
-        self.assertEqual([url for _id, url, _t in rows], ["https://active.example.com"])
+        self.assertEqual(
+            [url for _id, url, _t, _r in rows], ["https://active.example.com"]
+        )
 
     def test_warns_once_when_every_row_is_inactive(self):
         self.session.add_all(
@@ -135,7 +137,7 @@ class TestLoadStartUrls(unittest.TestCase):
             rows = DiscoverySpider.load_start_urls(self.session)
 
         self.assertEqual(
-            [(url, t) for _id, url, t in rows],
+            [(url, t) for _id, url, t, _r in rows],
             [("https://api.example.com", START_URL_TYPE_API)],
         )
 
@@ -197,13 +199,13 @@ class TestStartRequests(unittest.TestCase):
         spider = DiscoverySpider()
         first_id = uuid.uuid4()
         rows = [
-            (first_id, "https://a.example.com", START_URL_TYPE_HTML_CRAWL),
-            (None, "https://b.example.com", START_URL_TYPE_HTML_CRAWL),
+            (first_id, "https://a.example.com", START_URL_TYPE_HTML_CRAWL, False),
+            (None, "https://b.example.com", START_URL_TYPE_HTML_CRAWL, False),
         ]
         with patch.object(DiscoverySpider, "load_start_urls", return_value=rows):
             requests = list(spider.start_requests())
 
-        self.assertEqual([r.url for r in requests], [url for _id, url, _t in rows])
+        self.assertEqual([r.url for r in requests], [url for _id, url, _t, _r in rows])
         self.assertEqual([r.callback for r in requests], [spider.parse, spider.parse])
         self.assertEqual(requests[0].meta["start_url_id"], first_id)
         self.assertIsNone(requests[1].meta["start_url_id"])
@@ -216,7 +218,7 @@ class TestStartRequests(unittest.TestCase):
         spider = DiscoverySpider()
         stored_id = uuid.uuid4()
         stored_url = "https://api.example.com/jobs?filter.offices[].name=Berlin&x=1"
-        rows = [(stored_id, stored_url, START_URL_TYPE_API)]
+        rows = [(stored_id, stored_url, START_URL_TYPE_API, False)]
         with patch.object(DiscoverySpider, "load_start_urls", return_value=rows):
             requests = list(spider.start_requests())
 
@@ -284,6 +286,219 @@ class TestParseJob(unittest.TestCase):
         items = list(spider.parse_job(response))
 
         self.assertEqual(items[0]["content_type"], "text/html")
+
+
+class TestShellListing(unittest.TestCase):
+    SHELL = "<html><body><div id='root'></div><script>app()</script></body></html>"
+
+    def _spider(self) -> DiscoverySpider:
+        spider = DiscoverySpider()
+        spider.redis_client = MagicMock()
+        return spider
+
+    def _response(self, meta: dict | None = None) -> HtmlResponse:
+        url = "https://shell.example.com/jobs"
+        request = Request(url, meta={"start_url_id": None, **(meta or {})})
+        return HtmlResponse(url, body=self.SHELL, encoding="utf-8", request=request)
+
+    def test_shell_listing_is_rendered_once_without_learning(self):
+        spider = self._spider()
+
+        retries = list(spider.parse(self._response()))
+
+        self.assertEqual(len(retries), 1)
+        self.assertEqual(retries[0].url, "https://shell.example.com/jobs")
+        self.assertTrue(retries[0].meta["playwright"])
+        self.assertTrue(retries[0].dont_filter)
+        self.assertTrue(retries[0].meta["dont_cache"])
+        self.assertEqual(
+            retries[0].meta["playwright_page_goto_kwargs"],
+            {"wait_until": "networkidle"},
+        )
+        spider.redis_client.lpush.assert_not_called()
+
+        rendered = list(spider.parse(self._response({"playwright": True})))
+
+        self.assertEqual(rendered, [])
+        spider.redis_client.lpush.assert_not_called()
+
+
+class TestFlaggedListing(unittest.TestCase):
+    ANCHORED = "<html><body><a href='/job/1'>One</a></body></html>"
+
+    def setUp(self):
+        engine = create_engine("sqlite:///:memory:")
+        Base.metadata.create_all(engine)
+        self.session_factory = sessionmaker(bind=engine)
+        session = self.session_factory()
+        session.add(
+            StartUrl(
+                name="shell", url="https://shell.example.com/jobs", type="html_crawl"
+            )
+        )
+        session.commit()
+        session.close()
+        self.spider = DiscoverySpider()
+        self.spider.redis_client = MagicMock()
+        adapter = MagicMock()
+        adapter.get_job_links.return_value = []
+        adapter.get_next_page_links.return_value = ["/jobs?page=2"]
+        self.spider.registry = MagicMock()
+        self.spider.registry.get_discovery_adapter.return_value = adapter
+
+    def _flag(self) -> bool:
+        session = self.session_factory()
+        try:
+            return session.query(StartUrl).one().requires_rendering
+        finally:
+            session.close()
+
+    def _respond(self, request: Request) -> HtmlResponse:
+        return HtmlResponse(
+            request.url, body=self.ANCHORED, encoding="utf-8", request=request
+        )
+
+    def _first_requests(self) -> list:
+        with patch(
+            "scraper.spiders.discovery_spider.SessionLocal",
+            self.session_factory,
+        ):
+            return list(self.spider.start_requests())
+
+    def test_flagged_listing_renders_from_the_first_request(self):
+        (plain,) = self._first_requests()
+        self.assertFalse(plain.meta.get("playwright"))
+
+        rendered_retry = plain.replace(
+            meta={**plain.meta, "playwright": True}, dont_filter=True
+        )
+        with patch(
+            "scraper.spiders.discovery_spider.SessionLocal",
+            self.session_factory,
+        ):
+            (retry_next,) = list(self.spider.parse(self._respond(rendered_retry)))
+
+        self.assertTrue(retry_next.meta["playwright"])
+        self.assertTrue(self._flag())
+
+        (first,) = self._first_requests()
+        self.assertTrue(first.meta["playwright"])
+        self.assertEqual(
+            first.meta["playwright_page_goto_kwargs"], {"wait_until": "networkidle"}
+        )
+
+        (next_page,) = list(self.spider.parse(self._respond(first)))
+        self.assertEqual(next_page.url, "https://shell.example.com/jobs?page=2")
+        self.assertTrue(next_page.meta["playwright"])
+
+    def test_an_already_flagged_board_is_not_written_again(self):
+        (plain,) = self._first_requests()
+        flagged = plain.replace(
+            meta={**plain.meta, "playwright": True, "requires_rendering": True}
+        )
+        session_local = MagicMock()
+        with patch("scraper.spiders.discovery_spider.SessionLocal", session_local):
+            list(self.spider.parse(self._respond(flagged)))
+
+        session_local.assert_not_called()
+
+    def test_an_unrendered_listing_never_sets_the_flag(self):
+        (plain,) = self._first_requests()
+
+        with patch(
+            "scraper.spiders.discovery_spider.SessionLocal",
+            self.session_factory,
+        ):
+            (next_page,) = list(self.spider.parse(self._respond(plain)))
+
+        self.assertFalse(self._flag())
+        self.assertFalse(next_page.meta.get("playwright"))
+
+
+class TestRenderedDetail(unittest.TestCase):
+    LISTING = "<html><body><a href='/job/1'>One</a></body></html>"
+
+    def test_detail_request_renders_when_its_adapter_says_so(self):
+        class Rendered:
+            rendered = True
+
+        class Plain:
+            rendered = False
+
+        spider = DiscoverySpider()
+        spider.redis_client = MagicMock()
+        discovery = MagicMock()
+        discovery.get_job_links.return_value = [
+            "https://rendered.example.com/job/1",
+            "https://plain.example.com/job/2",
+            "https://unknown.example.com/job/3",
+        ]
+        discovery.get_next_page_links.return_value = []
+        adapters = {"rendered.example.com": Rendered(), "plain.example.com": Plain()}
+        spider.registry = MagicMock()
+        spider.registry.get_discovery_adapter.return_value = discovery
+        spider.registry.get_extraction_adapter.side_effect = lambda url: adapters.get(
+            url.split("/")[2]
+        )
+        url = "https://rendered.example.com/jobs"
+        response = HtmlResponse(
+            url,
+            body=self.LISTING,
+            encoding="utf-8",
+            request=Request(url, meta={"start_url_id": None}),
+        )
+
+        rendered, plain, unknown = list(spider.parse(response))
+
+        self.assertTrue(rendered.meta["playwright"])
+        self.assertTrue(rendered.meta["dont_cache"])
+        self.assertEqual(
+            rendered.meta["playwright_page_goto_kwargs"], {"wait_until": "networkidle"}
+        )
+        self.assertFalse(plain.meta.get("playwright"))
+        self.assertFalse(unknown.meta.get("playwright"))
+
+    def test_an_api_boards_html_postings_render_when_their_adapter_says_so(self):
+        class Rendered:
+            rendered = True
+
+        class Plain:
+            rendered = False
+
+        spider = DiscoverySpider()
+        spider.redis_client = MagicMock()
+        refs = [
+            MagicMock(url=u, content_url=None, document=None)
+            for u in (
+                "https://rendered.example.com/job/1",
+                "https://plain.example.com/job/2",
+            )
+        ]
+        mapping = MagicMock()
+        mapping.references.return_value = refs
+        mapping.next_page_url.return_value = None
+        adapters = {"rendered.example.com": Rendered(), "plain.example.com": Plain()}
+        spider.registry = MagicMock()
+        spider.registry.get_index_mapping.return_value = mapping
+        spider.registry.get_extraction_adapter.side_effect = lambda url: adapters.get(
+            url.split("/")[2]
+        )
+        url = "https://api.example.com/jobs"
+        response = TextResponse(
+            url,
+            body=b"[]",
+            encoding="utf-8",
+            request=Request(url, meta={"stored_url": url, "start_url_id": None}),
+        )
+
+        with patch(
+            "scraper.spiders.discovery_spider.apply_filters",
+            return_value=set(),
+        ):
+            rendered, plain = list(spider.parse_api(response))
+
+        self.assertTrue(rendered.meta["playwright"])
+        self.assertFalse(plain.meta.get("playwright"))
 
 
 if __name__ == "__main__":

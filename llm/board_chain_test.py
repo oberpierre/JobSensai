@@ -50,6 +50,16 @@ class TestSamplePostings(unittest.TestCase):
         ):
             board_chain.sample_postings("https://a.test/feed", Path("/x/i.json"))
 
+    def test_fetch_page_passes_the_page_flag_and_returns_the_body(self):
+        self._stub('printf \'[{"raw_content": "<p>%s %s</p>"}]\\n\' "$1" "$2"')
+        body = board_chain.fetch_page("https://a.test/job/1")
+        self.assertEqual(body, "<p>--page https://a.test/job/1</p>")
+
+    def test_fetch_page_with_no_record_raises(self):
+        self._stub("echo '[]'")
+        with self.assertRaises(ValueError):
+            board_chain.fetch_page("https://a.test/job/1")
+
 
 if __name__ == "__main__":
     unittest.main()

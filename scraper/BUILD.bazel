@@ -210,6 +210,18 @@ py_test(
 )
 
 py_test(
+    name = "sample_postings_render_test",
+    srcs = [
+        "sample_postings.py",
+        "sample_postings_render_test.py",
+    ],
+    imports = ["."],
+    main = "sample_postings_render_test.py",
+    deps = [":scraper_lib"],
+    python_version = "PY3",
+)
+
+py_test(
     name = "settings_test",
     srcs = ["settings_test.py"],
     imports = ["."],

@@ -69,7 +69,7 @@ class TestRechain(unittest.TestCase):
         (call,) = publisher.rechain.call_args_list
         self.assertEqual(call.args[:3], ("boards_api_acme_com_v1", "mapping", _DOMAIN))
         worker._sample_postings.assert_called_once_with(
-            _URL, adapter_files._mapping_path(_INDEX)
+            _URL, adapter_files._mapping_path(_INDEX), render=False
         )
         self.assertEqual(learn.call_args.args[1:4], (_DOMAIN, _URL, _POSTING))
         self.assertEqual(learn.call_args.args[4], "detail")
@@ -133,10 +133,10 @@ class TestHtmlRechain(unittest.TestCase):
         )
         worker._learn_discovery.assert_not_called()
         worker._sample_postings.assert_called_once_with(
-            url, adapter_files._adapter_path(discovery)
+            url, adapter_files._adapter_path(discovery), render=False
         )
         worker._learn_extraction.assert_called_once_with(
-            domain, record["source_url"], record["raw_content"]
+            domain, record["source_url"], record["raw_content"], rendered=False
         )
         ((index_passed, _, step, _),) = publisher.worked
         self.assertTrue(index_passed)

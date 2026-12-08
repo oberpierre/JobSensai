@@ -96,6 +96,9 @@ class ExtractionAdapter(ABC):
     # declares the domains handled, e.g. ["example.com", "www.example.com"].
     domains: list[str] = []
 
+    # True when the posting is built in the browser, so the crawler must render it.
+    rendered: bool = False
+
     @abstractmethod
     def extract(self, html: str, url: str) -> dict:
         """Extracts structured job data from a job detail page.
