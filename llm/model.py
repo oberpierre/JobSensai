@@ -303,6 +303,27 @@ def build_mapping_code_prompt(
     )
 
 
+def build_overlay_code_prompt(
+    host_mapping: dict,
+    host_result: dict,
+    grounded: dict,
+    fields: list[str],
+    url: str,
+    body: str,
+) -> str:
+    """Render the overlay code-agent prompt, which names the fields to override."""
+    template = Template(_load_template("mapping_overlay_code_agent.md"))
+    return template.safe_substitute(
+        host_mapping=json.dumps(host_mapping["jmespath"], indent=2),
+        host_result=json.dumps(host_result, indent=2, default=str),
+        grounded=json.dumps(grounded, indent=2),
+        fields=", ".join(fields),
+        url=url,
+        body=body,
+        silver_field_definitions=_SILVER_FIELD_DEFINITIONS,
+    )
+
+
 class LLMModel:
     def __init__(
         self,
@@ -388,5 +409,21 @@ class LLMModel:
         return self.generate_response(
             build_mapping_code_prompt(
                 mapping_type, body, domains, url, trimmed, untrimmed_count
+            )
+        )
+
+    def generate_overlay(
+        self,
+        host_mapping: dict,
+        host_result: dict,
+        grounded: dict,
+        fields: list[str],
+        url: str,
+        body: str,
+    ) -> str:
+        """Generate the overlay document's ``jmespath`` block."""
+        return self.generate_response(
+            build_overlay_code_prompt(
+                host_mapping, host_result, grounded, fields, url, body
             )
         )

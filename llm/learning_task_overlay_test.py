@@ -1,8 +1,10 @@
 import json
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from llm.adapter_files import _mapping_names
+from llm.adapter_files import _mapping_names, staged_paths
 from llm.worker import LLMWorker
 
 _DOMAIN = "api.ashbyhq.com"
@@ -10,6 +12,22 @@ _KEY = "api.ashbyhq.com/posting-api/job-board/mistral"
 _URL = f"https://{_KEY}?includeCompensation=true"
 _EXPECTED_BASENAME = "api_ashbyhq_com_posting_api_job_board_mistral_overlay_v1"
 _QUEUE = "extraction_learning_tasks"
+_HOST_MAPPING = {
+    "version": 1,
+    "type": "detail",
+    "domains": [_DOMAIN],
+    "jmespath": {
+        "title": "title",
+        "company_name": "company",
+        "locations": "[address]",
+        "description": "descriptionPlain",
+    },
+}
+_POSTING = {
+    "title": "Engineer",
+    "address": "Remote",
+    "descriptionPlain": "Build things",
+}
 
 
 class TestOverlayTask(unittest.TestCase):
@@ -91,17 +109,95 @@ class TestOverlayTask(unittest.TestCase):
         )
         self.mock_publisher.publish.assert_not_called()
 
-    def test_overlay_without_a_pr_releases_the_lease_and_learns_no_mapping(self):
+    def _learn_with_fakes(
+        self, truth: dict, overlay_reply: dict, posting: dict = _POSTING
+    ):
         self.mock_redis.set.return_value = True
         self.mock_publisher.has_existing_pr.return_value = False
-        with patch("llm.learning_task.learn_mapping") as mock_learn:
-            result = self.worker.process_task(self._payload(), _QUEUE)
+        self.mock_publisher.publish.return_value = "https://example/pr/1"
+        model = MagicMock()
+        model.model_name = "fake-model"
+        model.generate_mapping_expected.return_value = json.dumps(truth)
+        model.generate_overlay.return_value = json.dumps(overlay_reply)
+        self.worker._run_adapter_tests = MagicMock(return_value=(True, "ok"))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "mappings").mkdir()
+            (root / "mappings" / "api_ashbyhq_com_detail_v1.json").write_text(
+                json.dumps(_HOST_MAPPING)
+            )
+            with (
+                patch("llm.adapter_files._ADAPTERS_DIR", root),
+                patch("llm.learning_task.LLMModel", return_value=model),
+            ):
+                result = self.worker.process_task(
+                    self._payload(body=json.dumps(posting)), _QUEUE
+                )
+            fixtures = root / "fixtures" / _EXPECTED_BASENAME
+            if not (fixtures / "expected.json").exists():
+                return result, model, {}
+            written = {
+                "overlay": json.loads(
+                    (root / "mappings" / f"{_EXPECTED_BASENAME}.json").read_text()
+                ),
+                "expected": json.loads((fixtures / "expected.json").read_text()),
+                "fixture": json.loads((fixtures / "detail.json").read_text()),
+                "test": (root / f"{_EXPECTED_BASENAME}_test.py").read_text(),
+            }
+        return result, model, written
+
+    def test_overlay_learns_every_differing_field_and_publishes_its_paths(self):
+        truth = {
+            "title": "Engineer",
+            "company_name": "Mistral AI",
+            "locations": ["Paris"],
+            "description_source": {"field": "descriptionPlain", "html_escaped": False},
+        }
+        result, model, written = self._learn_with_fakes(
+            truth,
+            {"jmespath": {"company_name": "'Mistral AI'", "locations": "[location]"}},
+        )
         self.assertIs(result, False)
-        mock_learn.assert_not_called()
-        self.mock_publisher.publish.assert_not_called()
+        fields = model.generate_overlay.call_args.args[3]
+        self.assertEqual(fields, ["company_name", "locations"])
+        self.assertEqual(
+            written["overlay"],
+            {
+                "jmespath": {
+                    "company_name": "'Mistral AI'",
+                    "locations": "[location]",
+                },
+                "version": 1,
+                "type": "overlay",
+                "extends": "api_ashbyhq_com_detail_v1",
+                "company_keys": [_KEY],
+            },
+        )
+        self.assertEqual(written["fixture"], _POSTING)
+        self.assertEqual(written["expected"]["company_name"], "Mistral AI")
+        self.assertEqual(written["expected"]["url"], _URL)
+        self.assertIn("DetailMappingSnapshotTest", written["test"])
+        call = self.mock_publisher.publish.call_args.kwargs
+        self.assertEqual(call["basename"], _EXPECTED_BASENAME)
+        self.assertEqual(call["kind"], "mapping")
+        self.assertEqual(call["adapter_type"], "overlay")
+        self.assertEqual(call["paths"], staged_paths(_EXPECTED_BASENAME, "mapping"))
         self.mock_redis.delete.assert_called_with(
             f"LEARNING_IN_PROGRESS:overlay:{_KEY}"
         )
+
+    def test_overlay_is_not_learned_when_the_host_mapping_already_agrees(self):
+        truth = {
+            "title": "Engineer",
+            "company_name": "Acme",
+            "locations": ["Remote"],
+            "description_source": {"field": "descriptionPlain", "html_escaped": False},
+        }
+        posting = {**_POSTING, "company": "Acme"}
+        result, model, _ = self._learn_with_fakes(truth, {"jmespath": {}}, posting)
+        self.assertIs(result, False)
+        model.generate_overlay.assert_not_called()
+        self.mock_publisher.publish.assert_not_called()
 
     def test_unknown_pr_state_requeues_the_overlay_task(self):
         self.mock_redis.set.return_value = True

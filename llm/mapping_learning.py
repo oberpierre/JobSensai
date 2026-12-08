@@ -305,10 +305,12 @@ def _resolve_detail_description(
     return html_to_markdown(rendered), source
 
 
-def _learn_detail_mapping(
-    model: LLMModel, domain: str, url: str, document: dict | list
-) -> tuple[MappingNames, str]:
-    names = _mapping_names(domain, "detail")
+def ground_detail(model: LLMModel, url: str, document: dict | list) -> tuple[str, dict]:
+    """The posting's text and the `expected.json` its truth agent grounded.
+
+    Shared by a host mapping and an overlay, which differ only in what the code
+    agent is then asked to write against it.
+    """
     text = json.dumps(document, indent=2)
     budget = budget_chars("detail")
     if len(text) > budget:
@@ -341,6 +343,14 @@ def _learn_detail_mapping(
     expected["description"] = description
     if description_source is not None:
         expected["description_source"] = description_source
+    return text, expected
+
+
+def _learn_detail_mapping(
+    model: LLMModel, domain: str, url: str, document: dict | list
+) -> tuple[MappingNames, str]:
+    names = _mapping_names(domain, "detail")
+    text, expected = ground_detail(model, url, document)
     _write_mapping_snapshot(
         names, "detail.json", text, expected, "DetailMappingSnapshotTest"
     )

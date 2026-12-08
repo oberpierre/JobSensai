@@ -40,6 +40,7 @@ ruff_test(
         "//llm:detail_chain",
         "//llm:learning_task",
         "//llm:mapping_learning",
+        "//llm:overlay_learning",
         "//llm:mapping_learning_test",
         "//llm:mapping_paging_test",
         "//llm:mapping_detail_learning_test",

@@ -89,6 +89,20 @@ py_library(
 )
 
 py_library(
+    name = "overlay_learning",
+    srcs = ["overlay_learning.py"],
+    imports = [".."],
+    deps = [
+        ":adapter_files",
+        ":learning_errors",
+        ":mapping_learning",
+        ":model",
+        "//adapters:adapters",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+py_library(
     name = "board_rechain",
     srcs = ["board_rechain.py"],
     imports = [".."],
@@ -122,6 +136,7 @@ py_library(
         ":learning_errors",
         ":mapping_learning",
         ":model",
+        ":overlay_learning",
         ":paging_probe",
         "//publisher:publisher",
     ],

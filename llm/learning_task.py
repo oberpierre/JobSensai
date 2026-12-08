@@ -24,6 +24,7 @@ from llm.mapping_learning import (
     paging_note,
 )
 from llm.model import LLMModel, extraction_num_ctx, index_num_ctx
+from llm.overlay_learning import learn_overlay
 from llm.paging_probe import probe_next_page
 from publisher.publisher import FollowOn
 
@@ -339,12 +340,11 @@ class LearningTaskRunner(DetailChain, BoardRechain):
                 return False
 
             if overlay_key:
-                # Learning an overlay arrives with the slice that writes one.
-                logger.info("Overlay %s has no PR yet, nothing learned", names.basename)
-                self.release_learning(domain, lease_type)
-                return False
-
-            if kind == "mapping":
+                model = LLMModel(base_url=self.llm_url, num_ctx=extraction_num_ctx())
+                names, model_name = learn_overlay(
+                    model, task["extends"], overlay_key, url, document
+                )
+            elif kind == "mapping":
                 num_ctx = (
                     index_num_ctx() if mapping_type == "index" else extraction_num_ctx()
                 )
@@ -360,6 +360,8 @@ class LearningTaskRunner(DetailChain, BoardRechain):
                 except UnlearnablePage:
                     names, model_name = self._learn_extraction_rendered(domain, url)
             resolved_type = mapping_type if kind == "mapping" else adapter_type
+            if overlay_key:
+                resolved_type = "overlay"
             probe_note = ""
             if mapping_type == "index":
                 probe_note = probe_next_page(names, url, self._sample_postings)
