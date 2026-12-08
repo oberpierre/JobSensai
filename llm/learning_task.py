@@ -24,7 +24,7 @@ from llm.mapping_learning import (
     paging_note,
 )
 from llm.model import LLMModel, extraction_num_ctx, index_num_ctx
-from llm.overlay_learning import learn_overlay
+from llm.overlay_learning import learn_overlay, move_literal_company
 from llm.paging_probe import probe_next_page
 from publisher.publisher import FollowOn
 
@@ -56,15 +56,24 @@ class LearningTaskRunner(DetailChain, BoardRechain):
         def learn(raw: str, source: str, _rendered: bool) -> FollowOn:
             model = LLMModel(base_url=self.llm_url, num_ctx=extraction_num_ctx())
             names, _ = learn_mapping(model, domain, source, json.loads(raw), "detail")
+            moved = move_literal_company(names, domain, source)
             paths = staged_paths(names.basename, "mapping")
             passed, output = self._run_adapter_tests(paths)
+            notes = company_note(names)
+            if moved is not None:
+                overlay_paths = staged_paths(moved[0].basename, "mapping")
+                overlay_passed, overlay_output = self._run_adapter_tests(overlay_paths)
+                paths = [*paths, *overlay_paths]
+                passed = passed and overlay_passed
+                output = f"{output}\n{overlay_output}"
+                notes = moved[1]
             return FollowOn(
                 adapter_type="detail",
                 kind="mapping",
                 paths=paths,
                 passed=passed,
                 test_output=output,
-                notes=company_note(names),
+                notes=notes,
             )
 
         return self._chain(
@@ -366,6 +375,12 @@ class LearningTaskRunner(DetailChain, BoardRechain):
             if mapping_type == "index":
                 probe_note = probe_next_page(names, url, self._sample_postings)
 
+            # Before the gate, so the host mapping is tested as it is committed.
+            moved = (
+                move_literal_company(names, domain, url)
+                if mapping_type == "detail" and not overlay_key
+                else None
+            )
             staged = staged_paths(names.basename, kind)
             passed, test_output = self._run_adapter_tests(staged)
             logger.info(
@@ -390,6 +405,19 @@ class LearningTaskRunner(DetailChain, BoardRechain):
                     if note
                 )
             then: list[FollowOn] = []
+            if moved is not None:
+                overlay_paths = staged_paths(moved[0].basename, "mapping")
+                overlay_passed, overlay_output = self._run_adapter_tests(overlay_paths)
+                notes = moved[1]
+                then.append(
+                    FollowOn(
+                        adapter_type="overlay",
+                        kind="mapping",
+                        paths=overlay_paths,
+                        passed=overlay_passed,
+                        test_output=overlay_output,
+                    )
+                )
             follow_on: FollowOn | None = None
             unchained = ""
             if is_index:

@@ -2,6 +2,9 @@
 
 import json
 
+import jmespath
+
+from adapters.adapters._overlay import company_key
 from adapters.adapters.mapping import MappingError, load_mapping
 from llm import adapter_files
 from llm.adapter_files import (
@@ -82,3 +85,54 @@ def learn_overlay(
         ),
     )
     return names, model.model_name
+
+
+def move_literal_company(
+    host_names: MappingNames, domain: str, url: str
+) -> tuple[MappingNames, str] | None:
+    """Move a literal company out of the written host mapping into an overlay.
+
+    Returns the overlay's names and the note a reviewer needs, or None when the
+    host mapping states no literal company or the task's company key is not on
+    *domain*, leaving the mapping as written.
+    """
+    fixtures = adapter_files._ADAPTERS_DIR / "fixtures" / host_names.basename
+    try:
+        path = adapter_files._mapping_path(host_names)
+        host = json.loads(path.read_text())
+        expression = host["jmespath"]["company_name"]
+        node = jmespath.compile(expression).parsed
+        if node.get("type") != "literal":
+            return None
+        key = company_key(url)
+        if not key or key.split("/")[0] != domain.lower():
+            return None
+        text = (fixtures / "detail.json").read_text()
+        expected = json.loads((fixtures / "expected.json").read_text())
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+    names = _mapping_names(key, "overlay")
+    del host["jmespath"]["company_name"]
+    path.write_text(json.dumps(host, indent=2))
+    _write_mapping_snapshot(
+        names, "detail.json", text, expected, "DetailMappingSnapshotTest"
+    )
+    _write_mapping(
+        names,
+        json.dumps(
+            {
+                "version": 1,
+                "type": "overlay",
+                "extends": host_names.basename,
+                "company_keys": [key],
+                "jmespath": {"company_name": expression},
+            },
+            indent=2,
+        ),
+    )
+    note = (
+        f"The code agent wrote the company as the literal `{node['value']}`, which "
+        f"moved into the overlay `{names.basename}` for `{key}` so the host mapping "
+        "states none. Check it names the employer before merging."
+    )
+    return names, note

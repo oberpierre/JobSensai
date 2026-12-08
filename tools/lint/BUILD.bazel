@@ -26,6 +26,7 @@ ruff_test(
         "//llm:worker_mapping_dispatch_test",
         "//llm:worker_detail_company_test",
         "//llm:learning_task_overlay_test",
+        "//llm:learning_task_literal_test",
         "//llm:worker_board_branch_test",
         "//llm:worker_board_chain_test",
         "//llm:worker_rechain_test",
