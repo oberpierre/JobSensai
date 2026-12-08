@@ -8,12 +8,14 @@ import inspect
 import json
 import math
 import re
+import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 
 from adapters.adapters._pay import pay_violation
 from adapters.adapters.base import DetailMapping, IndexMapping
 from adapters.adapters.mapping import load_mapping_file
+from adapters.registry import AdapterRegistry
 
 _METADATA_KEY = re.compile(r"[a-z][a-z0-9_]*")
 _OTHER_SILVER_FIELDS = (
@@ -401,15 +403,45 @@ class DetailMappingSnapshotTest:
         fixtures = self._fixtures_dir()
         self.document = json.loads((fixtures / "detail.json").read_text())
         self.snapshot = json.loads((fixtures / "expected.json").read_text())
-        self.mapping = load_mapping_file(self._mapping_path())
-        # An index document has no to_silver, and erroring here would report an
-        # AttributeError for every test instead of the one that names the kind.
         url = self.snapshot.get("url")
+        self.mapping = (
+            self._resolve_detail_mapping(url) if isinstance(url, str) else None
+        )
+        # Anything but a detail mapping has no to_silver, and erroring here would
+        # report an AttributeError for every test instead of the one that names it.
         self.data = (
             self.mapping.to_silver(self.document, url)
-            if isinstance(self.mapping, DetailMapping) and isinstance(url, str)
+            if isinstance(self.mapping, DetailMapping)
             else {}
         )
+
+    def _resolve_detail_mapping(self, url: str):
+        """Resolve *url* as Silver does, among this document and its overlays alone.
+
+        A sibling document for the same domain, or an overlay of another host
+        mapping, would otherwise be evaluated in this document's place.
+        """
+        path = self._mapping_path()
+        own = json.loads(path.read_text())
+        wanted = {path.stem}
+        if isinstance(own, dict) and own.get("type") == "overlay":
+            wanted.add(str(own.get("extends")))
+        for sibling in path.parent.glob("*.json"):
+            document = json.loads(sibling.read_text())
+            if (
+                isinstance(document, dict)
+                and document.get("type") == "overlay"
+                and document.get("extends") == path.stem
+            ):
+                wanted.add(sibling.stem)
+        with tempfile.TemporaryDirectory() as scratch:
+            for stem in wanted:
+                source = path.parent / f"{stem}.json"
+                if source.is_file():
+                    (Path(scratch) / source.name).write_text(source.read_text())
+            return AdapterRegistry(
+                mappings_dir=Path(scratch), adapters_dir=Path(scratch)
+            ).get_detail_mapping(url)
 
     def test_snapshot_names_its_url(self):
         url = self.snapshot.get("url")

@@ -47,6 +47,7 @@ py_test(
             "adapters/pay_snapshot_test.py",
             "adapters/mapping_test.py",
             "adapters/mapping_snapshot_test.py",
+            "adapters/mapping_overlay_snapshot_test.py",
             "adapters/mapping_pagination_test.py",
             "adapters/filters_test.py",
         ],
@@ -106,6 +107,16 @@ py_test(
 py_test(
     name = "mapping_snapshot_test",
     srcs = ["adapters/mapping_snapshot_test.py"],
+    deps = [
+        ":adapters",
+    ],
+)
+
+# Infrastructure rather than a generated adapter, tested on its own for the same reason
+# mapping_test.py is.
+py_test(
+    name = "mapping_overlay_snapshot_test",
+    srcs = ["adapters/mapping_overlay_snapshot_test.py"],
     deps = [
         ":adapters",
     ],

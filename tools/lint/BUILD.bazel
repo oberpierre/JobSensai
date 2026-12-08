@@ -101,6 +101,7 @@ ruff_test(
         "//adapters:mapping_test",
         "//adapters:mapping_pagination_test",
         "//adapters:mapping_snapshot_test",
+        "//adapters:mapping_overlay_snapshot_test",
         "//adapters:filters_test",
         "//adapters:markdown_test",
         "//adapters:pay_test",
