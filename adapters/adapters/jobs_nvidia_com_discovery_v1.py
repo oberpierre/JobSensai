@@ -1,4 +1,5 @@
-from urllib.parse import urljoin
+from urllib.parse import parse_qs as urlparseqs
+from urllib.parse import urlencode, urljoin, urlsplit, urlunsplit
 
 from bs4 import BeautifulSoup
 
@@ -26,7 +27,24 @@ class JobsNvidiaComDiscoveryAdapter(DiscoveryAdapter):
     def get_next_page_links(self, html: str, url: str) -> list[str]:
         try:
             soup = BeautifulSoup(html, "html.parser")
-            # No pagination controls present in this page structure
+            next_urls = soup.find("button", attrs={"aria-label": "Next jobs"})
+            if next_urls and next_urls.attrs.get("aria-disabled") != "true":
+                links = self.get_job_links(html, url)
+                urlparts = urlsplit(url)
+                qs = urlparseqs(qs=urlparts.query)
+                start = int(qs["start"][0]) if "start" in qs else 0
+                qs["start"] = [str(start + len(links))]
+                return [
+                    urlunsplit(
+                        [
+                            urlparts.scheme,
+                            urlparts.netloc,
+                            urlparts.path,
+                            urlencode(qs, doseq=True),
+                            urlparts.fragment,
+                        ]
+                    )
+                ]
             return []
         except Exception:
             return []
