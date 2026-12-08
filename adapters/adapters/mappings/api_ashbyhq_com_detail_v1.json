@@ -1,7 +1,6 @@
 {
   "jmespath": {
     "title": "title",
-    "company_name": "'OpenAI'",
     "employment_type": "employmentType",
     "locations": "[location]",
     "categories": "[department]",

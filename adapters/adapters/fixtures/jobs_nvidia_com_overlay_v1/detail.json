@@ -1,0 +1,87 @@
+{
+  "status": 200,
+  "error": {
+    "message": "",
+    "body": ""
+  },
+  "data": {
+    "id": 893398948116,
+    "displayJobId": "JR2030464",
+    "name": "Senior Technical Customer Program Manager, AI Factory and Software Solutions",
+    "locations": [
+      "Remote - Singapore"
+    ],
+    "standardizedLocations": [
+      "SG"
+    ],
+    "postedTs": 1795564800,
+    "stars": 0,
+    "department": "Program Mgr, Technical",
+    "creationTs": 1795046400,
+    "jobDescription": "<p>We're looking for a Senior Customer Program Manager to lead the charge on technical programs for some of NVIDIA's most strategic partners to build exceptional customer relationships. As a core member of the Customer Program Management team, you'll work with the world's largest cloud service providers, hyperscalers, and their OEM/ODM partners to bring AI infrastructure to life at unprecedented scale. This role lives at the exciting intersection of engineering, operations, and customer engagement. We're looking for someone who brings deep technical program management skills, a strong engineering background, and a love for fast-paced environments where success comes down to tight alignment, sharp judgment, and great partnership.</p><p>\u00a0</p><p><b>What you'll be doing:</b>\u00a0</p><ul><li>Define program schedules, deliverables, and key milestones, keeping them tightly aligned with customer and partner requirements.</li><li>Translate customer requirements into clear, actionable plans across engineering, quality, logistics, and sales. And drive issues to resolution before they become roadblocks.</li><li>Lead horizontally across cross-functional teams, navigating high-priority critical issues and rallying globally dispersed teams around a shared set of objectives.</li><li>Serve as the face of NVIDIA to the customer, leading program kick-offs, technical deep dives, design reviews, issue and bug tracking, qualification and validation efforts, and status updates throughout the product lifecycle.</li><li>Drive program execution from early design through production deployment, ensuring timely delivery, exceptional quality, and customer acceptance.</li><li>Champion post-deployment sustaining support, acting as case manager for the issues that matter most.</li><li>Monitor software release schedules, and blockers, partnering closely with Neo-Clouds and ISVs to address integration issues and hit operational targets.</li><li>Communicate program health, risks, and key issues proactively to customers, internal partners, and leadership across Hardware, Software, Operations, Business, Quality, Sales, and Product teams, keeping everyone aligned while moving at full speed.</li></ul><p>\u00a0</p><p><b>What we need to see:</b></p><ul><li>Bachelor's or Master's degree in Computer Science, Engineering, or a related field, or equivalent experience.</li><li>8 + years of program or project management experience in the IT industry.</li><li>Strong technical background in Infrastructure software engineering, with experience working closely with cloud providers and their OEM/ODMs on AI factory Or private cloud build-outs.</li><li>A proven track record of leading complex, global programs from concept through deployment and production.</li><li>Outstanding program management, communication, and organizational skills, prioritizing the right issues and driving cross-functional alignment.</li><li>Demonstrated ability to coordinate across global teams and navigate multi-cultural, multinational business environments with ease.</li><li>Excellent interpersonal skills, with a talent for distilling complex technical concepts for any audience, from engineers to executives.</li><li>Willingness to travel as required (up to 10%) and a love for fast-paced, dynamic environments.</li></ul><p>\u00a0</p><p><b>Ways to stand out from the crowd:</b>\u00a0</p><ul><li>Track record running end-to-end hardware and software product development and datacenter deployment.</li><li>Prior experience with deploying accelerated computing platform at-scale</li><li>Strong leadership in matrixed collaboration, conflict resolution, and consensus-building.</li><li>Proven expertise managing production schedules, optimizing line yields, and resolving complex field quality challenges.</li><li>Demonstrated success in dynamic, high-growth environments, with proven adaptability to ambiguity, rapid change, and matrixed team structures.</li></ul><p>\u00a0</p><p>NVIDIA is widely considered to be one of the technology world\u2019s most desirable employers. We have some of the most forward-thinking and hardworking people in the world working for us. If you're creative and autonomous, we want to hear from you!</p><p style=\"text-align:inherit\"></p><p style=\"text-align:inherit\"></p><p style=\"text-align:inherit\"></p><p style=\"text-align:inherit\"></p>",
+    "location": "Remote - Singapore",
+    "isHot": 0,
+    "workLocationOption": "remote_local",
+    "locationFlexibility": null,
+    "atsJobId": "JR2030464",
+    "positionUrl": "/careers/job/893398948116",
+    "publicUrl": "https://jobs.nvidia.com/careers/job/893398948116",
+    "efcustomTextTimeType": [
+      "Full time"
+    ],
+    "jdHighlight": [],
+    "positionExtraDetails": {
+      "videos": [
+        {
+          "url": "https://www.youtube.com/embed/jqdnOjOnoCY?si=ZD3rhENVDwB9Ryma",
+          "title": "Meet NVIDIA\u2014The Engine of AI",
+          "description": "From gaming to data science, self-driving cars to climate change, see how we\u2019re tackling the world\u2019s greatest challenges and transforming everyday lif..."
+        },
+        {
+          "url": "https://www.youtube.com/embed/I5AOnsSPpYo?si=mEYg9u6d_majlCk_",
+          "title": "A Team of Extraordinary Technologists",
+          "description": "Watch an NVIDIAN's research in action. https://nvda.ws/2txazmI"
+        },
+        {
+          "url": "https://www.youtube.com/embed/DVvEzFHty1A?si=gOW40rF0SKXbEIHV",
+          "title": "NVIDIA's Culture",
+          "description": "A glimpse of why NVIDIA is like no place you've ever worked. https://nvda.ws/2txazmI"
+        }
+      ],
+      "blogs": [
+        {
+          "title": "How an NVIDIA Engineer Unplugs to Recharge During Free Days",
+          "description": "At NVIDIA, we do what we love at work \u2014 and in our free time. NVIDIA offers employees two free days each quarter, when we all disconnect from work to recharge. Here\u2019s a look at how NVIDIANs spend their extra time off.",
+          "image": "https://static.vscdn.net/images/careers/demo/nvidia-sandbox/1729887844::PCSix+Article+1",
+          "url": "https://blogs.nvidia.com/blog/nvidia-life-free-days-2024/"
+        },
+        {
+          "title": "NVIDIA Leaders Honored for Outstanding Achievements by Silicon Valley YWCA",
+          "description": "NVIDIA Founder and CEO Jensen Huang Returns to Denny\u2019s Where NVIDIA Launched a Trillion-Dollar Vision",
+          "image": "https://static.vscdn.net/images/careers/demo/nvidia-sandbox/1729887935::PCSix+Article+2",
+          "url": "https://blogs.nvidia.com/blog/nvidia-dennys-trillion/"
+        },
+        {
+          "title": "How to Land an Internship at NVIDIA: Inside Tips From a Top Recruiter",
+          "description": "Land an internship at NVIDIA: Linh Nguyen, who leads our campus recruiting teams, shares inside tips about how to stand out from the crowd. #NVIDIAlife",
+          "image": "https://static.vscdn.net/images/careers/demo/nvidia-sandbox/1729887983::PCSix+Article+3",
+          "url": "https://blogs.nvidia.com/blog/nvidia-life-linh-nguyen/"
+        }
+      ],
+      "perks": [],
+      "pymww": {
+        "people": [],
+        "count": 0
+      },
+      "customContent": []
+    },
+    "positionUserActions": {
+      "isSaved": false,
+      "applyAction": {
+        "status": "link_off",
+        "applyUrl": "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite/job/Singapore-Remote/Senior-Technical-Customer-Program-Manager--AI-Factory-and-Software-Solutions_JR2030464/apply?source=Eightfold"
+      }
+    }
+  },
+  "metadata": null
+}
