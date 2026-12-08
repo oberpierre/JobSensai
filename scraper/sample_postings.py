@@ -2,7 +2,12 @@
 """Print the postings an index mapping finds on a board's first page.
 
 Usage:
-    bazel run //scraper:sample_postings -- <start_url> <index_artifact_path>
+    bazel run //scraper:sample_postings -- [--render] <start_url> <index_artifact_path>
+    bazel run //scraper:sample_postings -- --page <url>
+
+--render requests an HTML board's listing and every board's postings through
+the browser, while an API board's listing stays plain because it is JSON. --page
+fetches one page rendered, with no artifact, and prints it as the one record.
 
 The artifact is an index mapping (.json) for an API board or a discovery adapter
 (.py) for an HTML board.
@@ -55,19 +60,32 @@ class SamplingSpider(DiscoverySpider):
     def __init__(
         self,
         start_url: str,
-        mapping: IndexMapping | DiscoveryAdapter,
+        mapping: IndexMapping | DiscoveryAdapter | None,
         *args: Any,
+        render: bool = False,
+        single_page: bool = False,
         **kwargs: Any,
     ) -> None:
         super().__init__(*args, **kwargs)
         self.start_url = start_url
+        self.render = render
+        self.single_page = single_page
         self.registry = _FixedRegistry(mapping)  # type: ignore[assignment]
         self.records: list[dict[str, str]] = []
         self._queued: list[scrapy.Request] = []
 
     def start_requests(self) -> Iterator[scrapy.Request]:
+        if self.single_page:
+            yield scrapy.Request(
+                self.start_url, callback=self.parse_job, meta=self._rendering_meta()
+            )
+            return
         if isinstance(self.registry._artifact, DiscoveryAdapter):
-            yield scrapy.Request(self.start_url, callback=self.parse)
+            yield scrapy.Request(
+                self.start_url,
+                callback=self.parse,
+                meta=self._rendering_meta() if self.render else {},
+            )
             return
         yield scrapy.Request(
             self.start_url,
@@ -79,8 +97,15 @@ class SamplingSpider(DiscoverySpider):
         for result in super().parse(response):
             # Pagination is left alone, since one page holds enough postings.
             if result.callback == self.parse_job:
-                self._queued.append(result.replace(errback=self._failed))
+                self._queued.append(self._posting_request(result))
+            elif result.callback == self.parse and result.url == response.url:
+                # A shell listing's rendered retry, which would otherwise be dropped.
+                yield result
         yield from self._next_requests()
+
+    def _posting_request(self, request: scrapy.Request) -> scrapy.Request:
+        meta = {**request.meta, **self._rendering_meta()} if self.render else None
+        return request.replace(errback=self._failed, **({"meta": meta} if meta else {}))
 
     def parse_api(self, response: scrapy.http.Response) -> Iterator[scrapy.Request]:
         for result in super().parse_api(response):
@@ -89,7 +114,7 @@ class SamplingSpider(DiscoverySpider):
             elif result.callback == self.parse_job:
                 # Requests to a posting's own address go one by one, so a refused or
                 # failed address leaves its place to the next rather than to nothing.
-                self._queued.append(result.replace(errback=self._failed))
+                self._queued.append(self._posting_request(result))
         yield from self._next_requests()
 
     def parse_job(self, response: scrapy.http.Response) -> Iterator[scrapy.Request]:
@@ -143,20 +168,32 @@ def _load_artifact(path: Path) -> IndexMapping | DiscoveryAdapter:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 3:
+    args = argv[1:]
+    render = "--render" in args
+    single_page = "--page" in args
+    args = [a for a in args if a not in ("--render", "--page")]
+    if len(args) != (1 if single_page else 2):
         print(
-            "usage: sample_postings <start_url> <index_artifact_path>", file=sys.stderr
+            "usage: sample_postings [--render] <start_url> <index_artifact_path>\n"
+            "       sample_postings --page <url>",
+            file=sys.stderr,
         )
         return 2
     import scraper.settings as settings
 
-    mapping = _load_artifact(Path(argv[2]))
+    mapping = None if single_page else _load_artifact(Path(args[1]))
     conf = {k: v for k, v in vars(settings).items() if k.isupper()}
     # No pipeline: the records are printed, never pushed to Redis.
     conf.pop("ITEM_PIPELINES", None)
     process = CrawlerProcess(settings=conf)
     crawler = process.create_crawler(SamplingSpider)
-    process.crawl(crawler, start_url=argv[1], mapping=mapping)
+    process.crawl(
+        crawler,
+        start_url=args[0],
+        mapping=mapping,
+        render=render,
+        single_page=single_page,
+    )
     process.start()
     print(json.dumps(crawler.spider.records, ensure_ascii=False))
     return 0
