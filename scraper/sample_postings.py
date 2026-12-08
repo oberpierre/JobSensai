@@ -43,6 +43,9 @@ class _FixedRegistry:
     def get_discovery_adapter(self, url: str) -> IndexMapping | DiscoveryAdapter:
         return self._artifact
 
+    def get_extraction_adapter(self, url: str) -> None:
+        return None
+
 
 class SamplingSpider(DiscoverySpider):
     """Reads one page through the spider's own posting rules and keeps the records."""

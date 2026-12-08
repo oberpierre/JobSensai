@@ -132,6 +132,14 @@ class DiscoverySpider(BaseJobSpider):
             },
         }
 
+    def _detail_rendering_meta(
+        self, response: scrapy.http.Response, link: str
+    ) -> dict[str, Any]:
+        extraction = self.registry.get_extraction_adapter(response.urljoin(link))
+        if extraction is not None and extraction.rendered:
+            return self._rendering_meta()
+        return {}
+
     def _flag_requires_rendering(self, start_url_id: uuid.UUID) -> None:
         """Mark a board whose listing needed a browser, so later crawls render it."""
         session = SessionLocal()
@@ -199,7 +207,7 @@ class DiscoverySpider(BaseJobSpider):
                 yield response.follow(
                     link,
                     callback=self.parse_job,
-                    meta=follow_meta,
+                    meta={**follow_meta, **self._detail_rendering_meta(response, link)},
                 )
 
             # 2. Next Page
@@ -306,7 +314,10 @@ class DiscoverySpider(BaseJobSpider):
                 yield response.follow(
                     ref.url,
                     callback=self.parse_job,
-                    meta={"start_url_id": start_url_id},
+                    meta={
+                        "start_url_id": start_url_id,
+                        **self._detail_rendering_meta(response, ref.url),
+                    },
                 )
             elif id(ref) in kept_ids:
                 yield self.create_item(
