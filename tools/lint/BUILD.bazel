@@ -36,6 +36,7 @@ ruff_test(
         "//llm:adapter_files",
         "//llm:adapter_files_naming_test",
         "//llm:learning_errors",
+        "//llm:detail_chain",
         "//llm:learning_task",
         "//llm:mapping_learning",
         "//llm:mapping_learning_test",

@@ -100,13 +100,25 @@ py_library(
 )
 
 py_library(
+    name = "detail_chain",
+    srcs = ["detail_chain.py"],
+    imports = [".."],
+    deps = [
+        ":board_chain",
+        ":learning_errors",
+        "//publisher:publisher",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+py_library(
     name = "learning_task",
     srcs = ["learning_task.py"],
     imports = [".."],
     deps = [
         ":adapter_files",
-        ":board_chain",
         ":board_rechain",
+        ":detail_chain",
         ":learning_errors",
         ":mapping_learning",
         ":model",
