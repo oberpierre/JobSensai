@@ -1,0 +1,14 @@
+{
+  "jmespath": {
+    "company_name": "'Mistral'",
+    "locations": "[location, secondaryLocations[0].location, secondaryLocations[1].location, secondaryLocations[2].location, secondaryLocations[3].location, secondaryLocations[4].location, secondaryLocations[5].location, secondaryLocations[6].location, secondaryLocations[7].location]",
+    "categories": "[department, team]",
+    "metadata": "{workplace_type: workplaceType, minimum_experience_years: `8`, minimum_leadership_years: `2`}"
+  },
+  "version": 1,
+  "type": "overlay",
+  "extends": "api_ashbyhq_com_detail_v1",
+  "company_keys": [
+    "api.ashbyhq.com/posting-api/job-board/mistral.ai"
+  ]
+}
