@@ -197,6 +197,17 @@ py_test(
 )
 
 py_test(
+    name = "learning_task_overlay_test",
+    srcs = ["learning_task_overlay_test.py"],
+    imports = [".."],
+    deps = [
+        ":worker_lib",
+        "@pip//redis",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+py_test(
     name = "worker_board_branch_test",
     srcs = ["worker_board_branch_test.py"],
     imports = [".."],

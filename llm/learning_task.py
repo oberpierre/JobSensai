@@ -30,6 +30,20 @@ from publisher.publisher import FollowOn
 logger = logging.getLogger(__name__)
 
 
+def _overlay_task_problem(task: dict, host: str, queue_name: str) -> str | None:
+    """Why *task* is malformed in its overlay keys, or None when it is well formed."""
+    carries = [key for key in ("extends", "company_key") if task.get(key)]
+    if task["artifact"] == "mapping":
+        return f"a mapping carries {carries}" if carries else None
+    if len(carries) < 2:
+        return "an overlay needs extends and company_key"
+    if queue_name != "extraction_learning_tasks":
+        return "an overlay rides only extraction_learning_tasks"
+    if str(task["company_key"]).split("/")[0].lower() != host.lower():
+        return "company_key is not on the task's domain"
+    return None
+
+
 class LearningTaskRunner(DetailChain, BoardRechain):
     """Runs one learning task against the Redis client, publisher, lease methods,
     per-type learning flows and llm_url its host provides.
@@ -113,6 +127,9 @@ class LearningTaskRunner(DetailChain, BoardRechain):
         # site reads this one binding rather than picking its own.
         lease_type = adapter_type
         domain: str | None = None
+        # The company an overlay task is learned for, which leases and names it
+        # where a mapping task uses the host.
+        overlay_key: str | None = None
         lock_key: str | None = None
         # Bound early like domain and lock_key: the UnlearnablePage except clause
         # below reads it, and it must exist even if the try raises before the
@@ -128,7 +145,7 @@ class LearningTaskRunner(DetailChain, BoardRechain):
                 # A JSON null is a present key with a wrong value, and must be
                 # dropped here: task.get() would return None for this and for an
                 # absent key alike, routing a null artifact to the adapter path.
-                if task["artifact"] != "mapping":
+                if task["artifact"] not in ("mapping", "overlay"):
                     logger.error(
                         "Dropping mapping task on %s: artifact=%r is not 'mapping'"
                         " (domain=%s url=%s)",
@@ -169,6 +186,20 @@ class LearningTaskRunner(DetailChain, BoardRechain):
                         url,
                     )
                     return False
+
+                problem = _overlay_task_problem(task, domain, queue_name)
+                if problem:
+                    logger.error(
+                        "Dropping %s task on %s: %s (domain=%s url=%s)",
+                        task["artifact"],
+                        queue_name,
+                        problem,
+                        domain,
+                        url,
+                    )
+                    return False
+                if task["artifact"] == "overlay":
+                    overlay_key = task["company_key"]
 
                 if queue_name == "discovery_learning_tasks":
                     mapping_type = "index"
@@ -225,6 +256,8 @@ class LearningTaskRunner(DetailChain, BoardRechain):
 
                 kind = "mapping"
                 lease_type = mapping_type
+                if overlay_key:
+                    lease_type = "overlay"
             else:
                 domain = task.get("domain") or None
                 if not domain:
@@ -243,6 +276,8 @@ class LearningTaskRunner(DetailChain, BoardRechain):
                 url = task.get("url") or f"https://{domain}"
                 lease_type = adapter_type
 
+            if overlay_key:
+                domain = overlay_key
             lock_key = f"LEARNING_IN_PROGRESS:{lease_type}:{domain}"
             logger.info("Processing %s task for domain: %s", lease_type, domain)
 
@@ -255,7 +290,7 @@ class LearningTaskRunner(DetailChain, BoardRechain):
             # so every crawl re-enqueues, because GitHub is what knows the work
             # is already done.
             names = (
-                _mapping_names(domain, mapping_type)
+                _mapping_names(domain, "overlay" if overlay_key else mapping_type)
                 if kind == "mapping"
                 else _adapter_names(domain, adapter_type)
             )
@@ -269,6 +304,8 @@ class LearningTaskRunner(DetailChain, BoardRechain):
                 pr_state = self.publisher.has_existing_pr(
                     branch_basename, kind=kind, also=(names.basename,)
                 )
+            elif overlay_key:
+                pr_state = self.publisher.has_existing_pr(branch_basename, kind=kind)
             else:
                 pr_state = self.publisher.has_existing_pr(
                     branch_basename,
@@ -298,6 +335,12 @@ class LearningTaskRunner(DetailChain, BoardRechain):
                 logger.info("Adapter %s already has a PR, skipping", names.basename)
                 if is_index:
                     self._rechain(domain, url, names, kind, document, raw_html)
+                self.release_learning(domain, lease_type)
+                return False
+
+            if overlay_key:
+                # Learning an overlay arrives with the slice that writes one.
+                logger.info("Overlay %s has no PR yet, nothing learned", names.basename)
                 self.release_learning(domain, lease_type)
                 return False
 
