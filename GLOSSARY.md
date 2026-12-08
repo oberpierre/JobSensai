@@ -21,3 +21,15 @@ _Avoid_: detail URL, fetch URL
 **Source URL**:
 The response a Bronze row's content was taken from: the request URL for a posting already in a feed, otherwise the posting URL or content URL that was fetched.
 _Avoid_: origin URL
+
+**Host mapping**:
+A detail mapping declaring `domains`, which serves every posting on its hosts. It never states a company as a literal.
+_Avoid_: base mapping, global mapping
+
+**Company key**:
+A source URL's lowercase host and path, without its trailing slash, query or fragment, which names one company on a shared host. A company's regional boards share one company key.
+_Avoid_: tenant, tenant key, board key, board path
+
+**Overlay**:
+A document that extends one host mapping for the company keys it lists, replacing only the fields it states, so the two together still make one detail mapping.
+_Avoid_: override, patch, board mapping
