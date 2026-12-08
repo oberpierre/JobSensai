@@ -1,7 +1,6 @@
 {
   "jmespath": {
     "company_name": "'Mistral'",
-    "locations": "[location, secondaryLocations[].location][]",
     "categories": "[department, team]"
   },
   "version": 1,
