@@ -64,7 +64,7 @@ class JobsNvidiaComExtractionAdapter(ExtractionAdapter):
         if desc_container:
             desc_node = desc_container.find("div", class_="container-3Gm1a")
             if desc_node:
-                # Remove any non-content children (apply widgets, share bars, related-jobs)
+                # Remove any non-content children (widgets, share bars, related jobs)
                 for child in desc_node.find_all(
                     lambda tag: tag.get("id")
                     in ("apply-widget", "share-bar", "related-jobs")
