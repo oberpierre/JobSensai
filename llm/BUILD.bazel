@@ -126,6 +126,14 @@ py_library(
 )
 
 py_library(
+    name = "mapping_task",
+    srcs = ["mapping_task.py"],
+    imports = [".."],
+    deps = [":mapping_learning"],
+    visibility = ["//visibility:public"],
+)
+
+py_library(
     name = "learning_task",
     srcs = ["learning_task.py"],
     imports = [".."],
@@ -135,6 +143,7 @@ py_library(
         ":detail_chain",
         ":learning_errors",
         ":mapping_learning",
+        ":mapping_task",
         ":model",
         ":overlay_learning",
         ":paging_probe",
