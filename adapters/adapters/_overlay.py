@@ -3,7 +3,7 @@
 from typing import Any
 from urllib.parse import urlsplit
 
-from adapters.adapters.mapping import MappedDetail, MappingError
+from adapters.adapters.mapping import MappedDetail, MappingError, _validate_version
 
 _OVERLAY_KEYS = frozenset({"version", "type", "extends", "company_keys", "jmespath"})
 
@@ -37,6 +37,7 @@ def build_overlay(
     unknown = set(overlay) - _OVERLAY_KEYS
     if unknown:
         raise MappingError(f"unknown overlay key(s): {sorted(unknown)}")
+    _validate_version(overlay)
     extends = overlay.get("extends")
     base = base_documents.get(extends) if isinstance(extends, str) else None
     if base is None:

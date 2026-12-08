@@ -297,6 +297,15 @@ class OverlayResolutionTest(unittest.TestCase):
             )
         )
 
+    def test_overlay_with_an_unsupported_version_is_refused(self):
+        for version in (2, None):
+            with self.subTest(version=version):
+                overlay = self._overlay(
+                    ["feed.example.com/boards/acme"], {"company_name": "'Acme'"}
+                )
+                overlay["version"] = version
+                self._assert_refused(overlay)
+
     def test_overlay_for_a_host_its_base_does_not_declare_is_refused(self):
         self._assert_refused(
             self._overlay(["other.example.com/boards/acme"], {"company_name": "'Acme'"})
